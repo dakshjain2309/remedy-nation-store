@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { formatPrice } from '@/lib/utils';
@@ -8,17 +8,14 @@ import { useCatalog } from '@/lib/store/use-catalog';
 import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
 
 function ProductsContent() {
-  const [mounted, setMounted] = useState(false);
   const searchParams = useSearchParams();
   const { products, categories, loading, error } = useCatalog();
 
   const categorySlug = searchParams.get('category');
   const searchQuery = searchParams.get('search');
   const sortBy = searchParams.get('sort');
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  const featuredOnly = searchParams.get('featured') === 'true';
+  const offersOnly = searchParams.get('offers') === 'true';
 
   // Filter and sort products
   let filteredProducts = [...products].filter(p => p.is_active);
@@ -35,6 +32,17 @@ function ProductsContent() {
     filteredProducts = filteredProducts.filter(p => p.name.toLowerCase().includes(search));
   }
 
+  if (featuredOnly) {
+    filteredProducts = filteredProducts.filter((product) => product.is_featured);
+  }
+  if (offersOnly) {
+    filteredProducts = filteredProducts.filter((product) =>
+      product.compare_at_price !== null &&
+      product.compare_at_price !== undefined &&
+      product.compare_at_price > product.price
+    );
+  }
+
   switch (sortBy) {
     case 'price_asc':
       filteredProducts.sort((a, b) => a.price - b.price);
@@ -48,8 +56,13 @@ function ProductsContent() {
   }
 
   const currentCategory = categories.find((c) => c.slug === categorySlug);
+  const pageTitle = featuredOnly
+    ? 'Featured Products'
+    : offersOnly
+      ? 'Offers'
+      : currentCategory?.name || 'All Products';
 
-  if (!mounted || loading) {
+  if (loading) {
     return (
       <main className="max-w-6xl mx-auto px-4 py-8">
         <div className="h-8 bg-gray-200 rounded w-48 mb-6" />
@@ -75,11 +88,9 @@ function ProductsContent() {
         <nav className="text-sm text-gray-500 mb-2">
           <Link href="/" className="hover:text-gray-900">Home</Link>
           <span className="mx-2">/</span>
-          <span className="text-gray-900">{currentCategory?.name || 'All Products'}</span>
+          <span className="text-gray-900">{pageTitle}</span>
         </nav>
-        <h1 className="text-2xl font-semibold text-gray-900">
-          {currentCategory?.name || 'All Products'}
-        </h1>
+        <h1 className="text-2xl font-semibold text-gray-900">{pageTitle}</h1>
       </div>
 
       <div className="flex gap-8">

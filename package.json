@@ -11,10 +11,10 @@
   "build": "next build",
   "start": "next start",
   "lint": "eslint",
+  "test:admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/bulk-products.test.mjs tests/order-archive-policy.test.mjs tests/homepage-footer-settings.test.mjs tests/homepage-tile-links.test.mjs",
   "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
   "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
 },
-
   "dependencies": {
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
@@ -26,7 +26,8 @@
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "^2.78.0",
     "@vercel/analytics": "^1.6.1",
-    "next": "16.4.1",
+    "exceljs": "^4.4.0",
+    "next": "16.5.2",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "stripe": "^20.2.0",
@@ -42,7 +43,7 @@
     "@types/react-dom": "^19",
     "@types/uuid": "^10.0.0",
     "eslint": "^9",
-    "eslint-config-next": "16.4.1",
+    "eslint-config-next": "16.5.2",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

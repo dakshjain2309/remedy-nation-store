@@ -52,17 +52,50 @@ export default async function AdminDashboard() {
           <strong>Manage Products →</strong>
         </Link>
 
-        <div
+        <Link
+          href="/admin/products/bulk"
           style={{
             padding: 24,
             border: '1px solid #ddd',
             borderRadius: 12,
+            textDecoration: 'none',
+            color: 'inherit',
+          }}
+        >
+          <h2>Bulk Product Import / Export</h2>
+          <p>Validate and manage product spreadsheets.</p>
+          <strong>Open Bulk Tools →</strong>
+        </Link>
+
+        <Link
+          href="/admin/orders"
+          style={{
+            padding: 24,
+            border: '1px solid #ddd',
+            borderRadius: 12,
+            textDecoration: 'none',
+            color: 'inherit',
           }}
         >
           <h2>Orders</h2>
           <p>View and manage customer orders.</p>
-          <span>Coming Soon</span>
-        </div>
+          <strong>Manage Orders →</strong>
+        </Link>
+
+        <Link
+          href="/admin/content/homepage"
+          style={{
+            padding: 24,
+            border: '1px solid #ddd',
+            borderRadius: 12,
+            textDecoration: 'none',
+            color: 'inherit',
+          }}
+        >
+          <h2>Homepage Editor</h2>
+          <p>Manage published homepage content and footer settings.</p>
+          <strong>Edit Homepage →</strong>
+        </Link>
 
         <div
           style={{

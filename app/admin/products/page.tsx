@@ -69,20 +69,36 @@ export default async function AdminProductsPage() {
     <p>Manage your Remedy Nation product catalogue.</p>
   </div>
 
-  <Link
-    href="/admin/products/new"
-    style={{
-      display: 'inline-block',
-      backgroundColor: '#222',
-      color: '#fff',
-      padding: '12px 22px',
-      borderRadius: 8,
-      textDecoration: 'none',
-      fontWeight: 600,
-    }}
-  >
-    + Add Product
-  </Link>
+  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
+    <Link
+      href="/admin/products/bulk"
+      style={{
+        display: 'inline-block',
+        border: '1px solid #222',
+        color: '#222',
+        padding: '12px 22px',
+        borderRadius: 8,
+        textDecoration: 'none',
+        fontWeight: 600,
+      }}
+    >
+      Bulk Import / Export
+    </Link>
+    <Link
+      href="/admin/products/new"
+      style={{
+        display: 'inline-block',
+        backgroundColor: '#222',
+        color: '#fff',
+        padding: '12px 22px',
+        borderRadius: 8,
+        textDecoration: 'none',
+        fontWeight: 600,
+      }}
+    >
+      + Add Product
+    </Link>
+  </div>
 </div>
 
 

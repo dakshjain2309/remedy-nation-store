@@ -1,0 +1,45 @@
+.frame {
+  position: relative;
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  aspect-ratio: var(--banner-desktop-aspect);
+}
+
+.frame img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: var(--banner-image-fit);
+  object-position: var(--banner-image-position);
+}
+
+.frame[data-desktop-ratio="original"] {
+  aspect-ratio: auto;
+}
+
+.frame[data-desktop-ratio="original"] img {
+  height: auto;
+}
+
+@media (max-width: 767px) {
+  .frame {
+    aspect-ratio: var(--banner-mobile-aspect);
+  }
+
+  .frame img {
+    height: 100%;
+  }
+
+  .frame:not([data-mobile-ratio="original"]) img {
+    height: 100%;
+  }
+
+  .frame[data-mobile-ratio="original"] {
+    aspect-ratio: auto;
+  }
+
+  .frame[data-mobile-ratio="original"] img {
+    height: auto;
+  }
+}
