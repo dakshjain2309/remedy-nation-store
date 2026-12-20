@@ -8,7 +8,7 @@
   
 "scripts": {
   "dev": "next dev",
-  "build": "next build",
+  "build": "next build --webpack",
   "start": "next start",
   "lint": "eslint",
   "test:admin": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --experimental-strip-types --test tests/bulk-products.test.mjs tests/order-archive-policy.test.mjs tests/homepage-footer-settings.test.mjs tests/homepage-tile-links.test.mjs",
@@ -37,8 +37,8 @@
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
     "@types/node": "^20",
-    "@opennextjs/cloudflare": "^1.0.0",
-    "wrangler": "^4.0.0",
+    "@opennextjs/cloudflare": "^1.21.2",
+    "wrangler": "^4.160.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/uuid": "^10.0.0",
