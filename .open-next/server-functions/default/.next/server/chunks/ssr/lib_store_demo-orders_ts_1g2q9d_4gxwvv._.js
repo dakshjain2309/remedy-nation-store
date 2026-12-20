@@ -1,0 +1,3 @@
+module.exports=[33547,a=>{"use strict";var b=a.i(20226),c=a.i(62435);let d=(0,b.f)()((0,c.f)((a,b)=>({orders:[],addOrder:c=>{let d=`order-${Date.now()}`,e=`ORD-${String(b().orders.length+1).padStart(4,"0")}`,f={...c,id:d,order_number:e,created_at:new Date().toISOString()};return a(a=>({orders:[f,...a.orders]})),f},getOrder:a=>b().orders.find(b=>b.id===a),updateOrderStatus:(b,c)=>{a(a=>({orders:a.orders.map(a=>a.id===b?{...a,status:c}:a)}))}}),{name:"demo-orders-storage"}));a.s(["f",0,d])}];
+
+//# sourceMappingURL=lib_store_demo-orders_ts_1g2q9d_4gxwvv._.js.map

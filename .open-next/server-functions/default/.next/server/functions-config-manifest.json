@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "functions": {
+    "/admin/content/media/[id]/preview": {},
+    "/api/admin/cms-media": {},
+    "/api/cms/media/[id]": {},
+    "/api/orders": {},
+    "/api/phonepe": {}
+  }
+}

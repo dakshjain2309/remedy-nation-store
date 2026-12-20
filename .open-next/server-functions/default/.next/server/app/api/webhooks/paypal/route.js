@@ -1,0 +1,10 @@
+var R=require("../../../../chunks/[turbopack]_runtime.js")("server/app/api/webhooks/paypal/route.js")
+R.c("server/chunks/[root-of-the-server]__1bs23f79yje4y._.js")
+R.c("server/chunks/_0ruou2lgm_pzi._.js")
+R.c("server/chunks/_0r7_jbkwpdaxs._.js")
+R.c("server/chunks/[root-of-the-server]__1r7kbfkiw2xmu._.js")
+R.c("server/chunks/node_modules_0j_8zwjwey680._.js")
+R.c("server/chunks/node_modules_1mmmu03os3bnw._.js")
+R.c("server/chunks/_next-internal_server_app_api_webhooks_paypal_route_actions_0amn197wkjzfa.js")
+R.m(9580)
+module.exports=R.m(9580).exports

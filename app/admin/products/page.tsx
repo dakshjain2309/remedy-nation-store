@@ -93,12 +93,20 @@ export default async function AdminProductsPage() {
             {products.length} {products.length === 1 ? 'product' : 'products'} in your catalog
           </p>
         </div>
-        <Link
-          href="/admin/products/new"
-          className="inline-flex min-h-11 items-center rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-700"
-        >
-          + Add Product
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link
+            href="/admin/products/bulk"
+            className="inline-flex min-h-11 items-center rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-semibold text-gray-800 hover:bg-gray-50"
+          >
+            Bulk Import / Export
+          </Link>
+          <Link
+            href="/admin/products/new"
+            className="inline-flex min-h-11 items-center rounded-lg bg-gray-900 px-5 py-2.5 text-sm font-semibold text-white hover:bg-gray-700"
+          >
+            + Add Product
+          </Link>
+        </div>
       </div>
 
       {products.length === 0 ? (

@@ -34,8 +34,8 @@ export default function ForgotPasswordPage() {
       if (error) throw error;
 
       setSuccess(true);
-    } catch (err: any) {
-      setError(err.message || 'Errore durante il reset della password');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Errore durante il reset della password');
     } finally {
       setLoading(false);
     }
@@ -69,7 +69,7 @@ export default function ForgotPasswordPage() {
             href="/"
             sx={{ textDecoration: 'none', color: 'primary.main', fontWeight: 700 }}
           >
-            Next Store
+            Remedy Nation
           </Typography>
         </Box>
 

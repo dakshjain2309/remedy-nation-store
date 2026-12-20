@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import {
   Box,
   Card,
@@ -17,8 +16,6 @@ import {
 import { createClient } from '@/lib/supabase/client';
 
 export default function RegisterPage() {
-  const router = useRouter();
-
   const [formData, setFormData] = useState({
     fullName: '',
     email: '',
@@ -65,8 +62,8 @@ export default function RegisterPage() {
       if (error) throw error;
 
       setSuccess(true);
-    } catch (err: any) {
-      setError(err.message || 'Errore durante la registrazione');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Errore durante la registrazione');
     } finally {
       setLoading(false);
     }
@@ -80,7 +77,7 @@ export default function RegisterPage() {
             Registrazione completata!
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Controlla la tua email per confermare l'account.
+            Controlla la tua email per confermare l&apos;account.
           </Typography>
           <Button component={Link} href="/login" variant="contained">
             Vai al Login
@@ -100,7 +97,7 @@ export default function RegisterPage() {
             href="/"
             sx={{ textDecoration: 'none', color: 'primary.main', fontWeight: 700 }}
           >
-            Next Store
+            Remedy Nation
           </Typography>
         </Box>
 

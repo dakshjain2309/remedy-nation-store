@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
-import type { Category, Product, ProductImage } from '@/types';
+import type { Category, Product, ProductImage, ProductVariant } from '@/types';
 import ProductDeleteButton from '../../ProductDeleteButton';
 import ProductEditorForm from '../../ProductEditorForm';
 import ProductImageManager from '../../ProductImageManager';
+import ProductVariantManager from '../../ProductVariantManager';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,7 @@ export default async function EditProductPage({
     await supabase.rpc('is_store_admin');
   if (adminError || isAdmin !== true) redirect('/');
 
-  const [productResult, categoriesResult, imagesResult] = await Promise.all([
+  const [productResult, categoriesResult, imagesResult, variantsResult] = await Promise.all([
     supabase
       .from('products')
       .select('id, name, slug, description, price, compare_at_price, type, category_id, sku, stock_quantity, is_active, is_featured, digital_file_url, created_at, updated_at')
@@ -43,20 +44,26 @@ export default async function EditProductPage({
       .select('id, product_id, url, alt_text, position, created_at')
       .eq('product_id', id)
       .order('position', { ascending: true }),
+    supabase
+      .from('product_variants')
+      .select('id, product_id, name, sku, price, stock_quantity, attributes, is_active, created_at')
+      .eq('product_id', id)
+      .order('created_at', { ascending: true }),
   ]);
 
   if (productResult.error) {
     return <AdminLoadError message={`Unable to load product: ${productResult.error.message}`} />;
   }
   if (!productResult.data) notFound();
-  if (categoriesResult.error || imagesResult.error) {
-    const error = categoriesResult.error || imagesResult.error;
+  if (categoriesResult.error || imagesResult.error || variantsResult.error) {
+    const error = categoriesResult.error || imagesResult.error || variantsResult.error;
     return <AdminLoadError message={`Unable to load product details: ${error?.message}`} />;
   }
 
   const product = productResult.data as Product;
   const categories = (categoriesResult.data ?? []) as Category[];
   const images = (imagesResult.data ?? []) as ProductImage[];
+  const variants = (variantsResult.data ?? []) as ProductVariant[];
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6">
@@ -75,6 +82,7 @@ export default async function EditProductPage({
       <div className="mt-6 space-y-5">
         <ProductEditorForm product={product} categories={categories} />
         <ProductImageManager productId={product.id} initialImages={images} />
+        <ProductVariantManager productId={product.id} initialVariants={variants} />
       </div>
     </main>
   );

@@ -1,29 +1,61 @@
-import { createServerClient, type CookieOptions } from '@supabase/ssr';
+import 'server-only';
+
+import { createServerClient } from '@supabase/ssr';
+import { createClient as createSupabaseClient, type SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { isAllowedSupabaseUrl } from '@/lib/supabase/url';
 
-function isDemoMode(): boolean {
-  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '')
-    .trim()
-    .replace(/\\n/g, '')
-    .replace(/\n/g, '');
-  const anonKey = (process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '')
-    .trim()
-    .replace(/\\n/g, '')
-    .replace(/\n/g, '');
+type MockQueryResult = { data: unknown[]; error: null; count: 0 };
+type MockQueryBuilder = PromiseLike<MockQueryResult> & {
+  select: (columns?: string, options?: { head?: boolean; count?: 'exact' | 'planned' | 'estimated' }) => MockQueryBuilder;
+  insert: (values: unknown | unknown[], options?: { count?: 'exact' | 'planned' | 'estimated'; defaultToNull?: boolean }) => MockQueryBuilder;
+  update: (values: Record<string, unknown>, options?: { count?: 'exact' | 'planned' | 'estimated' }) => MockQueryBuilder;
+  delete: (options?: { count?: 'exact' | 'planned' | 'estimated' }) => MockQueryBuilder;
+  eq: (column: string, value: unknown) => MockQueryBuilder;
+  neq: (column: string, value: unknown) => MockQueryBuilder;
+  gt: (column: string, value: unknown) => MockQueryBuilder;
+  gte: (column: string, value: unknown) => MockQueryBuilder;
+  lt: (column: string, value: unknown) => MockQueryBuilder;
+  lte: (column: string, value: unknown) => MockQueryBuilder;
+  like: (column: string, pattern: string) => MockQueryBuilder;
+  ilike: (column: string, pattern: string) => MockQueryBuilder;
+  is: (column: string, value: null | boolean) => MockQueryBuilder;
+  in: (column: string, values: readonly unknown[]) => MockQueryBuilder;
+  contains: (column: string, value: string | readonly unknown[] | Record<string, unknown>) => MockQueryBuilder;
+  order: (column: string, options?: { ascending?: boolean; nullsFirst?: boolean; referencedTable?: string }) => MockQueryBuilder;
+  limit: (count: number, options?: { referencedTable?: string }) => MockQueryBuilder;
+  range: (from: number, to: number, options?: { referencedTable?: string }) => MockQueryBuilder;
+  single: () => Promise<{ data: null; error: null }>;
+  maybeSingle: () => Promise<{ data: null; error: null }>;
+};
 
-  const urlLooksPlaceholder =
-    !url || url === 'https://placeholder.supabase.co' || url.includes('placeholder');
-  const anonKeyLooksPlaceholder =
-    !anonKey || anonKey === 'anon_placeholder' || anonKey.includes('placeholder');
-
-  // Treat any missing/placeholder config as demo mode so SSG/SSR never crashes on misconfigured envs.
-  return urlLooksPlaceholder || anonKeyLooksPlaceholder;
+type DemoClient = {
+  auth: {
+    getUser: () => Promise<{ data: { user: null }; error: null }>;
+    signInWithPassword: () => Promise<{ data: { user: null; session: null }; error: { message: string } }>;
+    signUp: () => Promise<{ data: { user: null; session: null }; error: { message: string } }>;
+    resetPasswordForEmail: () => Promise<{ data: null; error: { message: string } }>;
+  };
+  from: (relation: string) => MockQueryBuilder;
+};
+function normalizeEnvironmentValue(value: string | undefined): string {
+  return (value ?? '').trim().replace(/\\n/g, '').replace(/\n/g, '');
 }
 
-// Create a chainable mock query builder
-function createMockQueryBuilder() {
-  const result = { data: [], error: null, count: 0 };
-  const builder: any = {
+function hasUsableConfig(key: string): boolean {
+  const url = normalizeEnvironmentValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const normalizedKey = normalizeEnvironmentValue(key);
+  return Boolean(
+    url &&
+    normalizedKey &&
+    !normalizedKey.includes('placeholder') &&
+    isAllowedSupabaseUrl(url)
+  );
+}
+
+function createMockQueryBuilder(): MockQueryBuilder {
+  const result: MockQueryResult = { data: [], error: null, count: 0 };
+  const builder: MockQueryBuilder = {
     select: () => builder,
     insert: () => builder,
     update: () => builder,
@@ -44,90 +76,77 @@ function createMockQueryBuilder() {
     range: () => builder,
     single: async () => ({ data: null, error: null }),
     maybeSingle: async () => ({ data: null, error: null }),
-    then: (resolve: any) => resolve(result),
-    data: [],
-    error: null,
-    count: 0,
+    then: (onfulfilled, onrejected) =>
+      Promise.resolve(result).then(onfulfilled, onrejected),
   };
   return builder;
 }
 
-export async function createClient() {
-  // In demo mode, return a mock client
-  if (isDemoMode()) {
+export async function createClient(): Promise<ReturnType<typeof createServerClient> | DemoClient> {
+  const url = normalizeEnvironmentValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const anonKey = normalizeEnvironmentValue(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
+  if (!hasUsableConfig(anonKey)) {
     return {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
+        signInWithPassword: async () => ({
+          data: { user: null, session: null },
+          error: { message: 'Demo mode - authentication disabled' },
+        }),
+        signUp: async () => ({
+          data: { user: null, session: null },
+          error: { message: 'Demo mode - authentication disabled' },
+        }),
+        resetPasswordForEmail: async () => ({
+          error: { message: 'Demo mode - authentication disabled' },
+          data: null,
+        }),
       },
       from: () => createMockQueryBuilder(),
-    } as any;
+    };
   }
 
   const cookieStore = await cookies();
-
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            );
-          } catch {
-            // Server Component
-          }
-        },
+  return createServerClient(url, anonKey, {
+    cookies: {
+      getAll() {
+        return cookieStore.getAll();
       },
-    }
-  );
+      setAll(cookiesToSet) {
+        try {
+          cookiesToSet.forEach(({ name, value, options }) =>
+            cookieStore.set(name, value, options)
+          );
+        } catch {
+          // Server Components cannot write cookies.
+        }
+      },
+    },
+  });
 }
 
-export async function createServiceClient() {
-  const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '')
-    .trim()
-    .replace(/\\n/g, '')
-    .replace(/\n/g, '');
-  const serviceRoleKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '')
-    .trim()
-    .replace(/\\n/g, '')
-    .replace(/\n/g, '');
-  const urlLooksPlaceholder =
-    !url || url === 'https://placeholder.supabase.co' || url.includes('placeholder');
-  const serviceKeyLooksPlaceholder =
-    !serviceRoleKey || serviceRoleKey === 'service_role_placeholder' || serviceRoleKey.includes('placeholder');
+function createDemoServiceClient(): SupabaseClient {
+  return createSupabaseClient('http://127.0.0.1:54321', 'demo-service-role-key', {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: {
+      fetch: async () => new Response('[]', {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    },
+  });
+}
 
-  // In demo mode, return a mock client
-  if (urlLooksPlaceholder || serviceKeyLooksPlaceholder) {
-    return {
-      from: () => createMockQueryBuilder(),
-    } as any;
+export async function createServiceClient(): Promise<SupabaseClient> {
+  const url = normalizeEnvironmentValue(process.env.NEXT_PUBLIC_SUPABASE_URL);
+  const serviceRoleKey = normalizeEnvironmentValue(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+  if (!hasUsableConfig(serviceRoleKey)) {
+    return createDemoServiceClient();
   }
 
-  const cookieStore = await cookies();
-
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(cookiesToSet) {
-          try {
-            cookiesToSet.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            );
-          } catch {
-            // Server Component
-          }
-        },
-      },
-    }
-  );
+  return createSupabaseClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
 }

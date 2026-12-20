@@ -1,17 +1,23 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
 import { useCartStore } from '@/lib/store/cart';
 import { formatPrice } from '@/lib/utils';
+import { calculateShipping, FREE_SHIPPING_THRESHOLD } from '@/lib/checkout/policy';
+
+const subscribeToNothing = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
 
 export default function CartPage() {
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeToNothing,
+    getClientSnapshot,
+    getServerSnapshot
+  );
   const { items, updateQuantity, removeItem, getSubtotal, clearCart } = useCartStore();
-
-  useEffect(() => {
-    setMounted(true);
-  }, []);
 
   if (!mounted) {
     return (
@@ -23,8 +29,12 @@ export default function CartPage() {
   }
 
   const subtotal = getSubtotal();
-  const shipping = subtotal >= 50 ? 0 : 5.99;
+  const shipping = calculateShipping(subtotal);
   const total = subtotal + shipping;
+  const hasUnavailableItems = items.some((item) => {
+    const stock = item.variant?.stock_quantity ?? item.product.stock_quantity;
+    return stock < 1 || item.quantity > stock;
+  });
 
   if (items.length === 0) {
     return (
@@ -64,12 +74,15 @@ export default function CartPage() {
             <div key={item.id} className="flex gap-4 py-4 border-b border-gray-100">
               {/* Image */}
               <Link href={`/product/${item.product.slug}`} className="shrink-0">
-                <div className="w-20 h-20 bg-gray-100 rounded-lg overflow-hidden">
+                <div className="relative w-20 h-20 bg-gray-100 rounded-lg overflow-hidden">
                   {item.product.images?.[0] ? (
-                    <img
+                    <Image
                       src={item.product.images[0].url}
                       alt={item.product.name}
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="80px"
+                      unoptimized
+                      className="object-cover"
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center text-gray-300">
@@ -136,6 +149,11 @@ export default function CartPage() {
       </div>
 
       {/* Summary */}
+      {hasUnavailableItems && (
+        <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          Some quantities are no longer available. Update or remove those items before checkout.
+        </p>
+      )}
       <div className="bg-gray-50 rounded-lg p-4 space-y-2">
         <div className="flex justify-between text-sm">
           <span className="text-gray-500">Subtotal</span>
@@ -148,7 +166,7 @@ export default function CartPage() {
 
         {shipping > 0 && (
           <p className="text-xs text-blue-600 py-1">
-            Add {formatPrice(50 - subtotal)} for free shipping
+            Add {formatPrice(FREE_SHIPPING_THRESHOLD - subtotal)} for free shipping
           </p>
         )}
 
@@ -160,12 +178,18 @@ export default function CartPage() {
 
       {/* Actions */}
       <div className="mt-6 space-y-3">
-        <Link
-          href="/checkout"
-          className="block w-full py-3 bg-black text-white text-center rounded-lg font-medium text-sm hover:bg-gray-800 transition-colors"
-        >
-          Checkout
-        </Link>
+        {hasUnavailableItems ? (
+          <span className="block w-full py-3 bg-gray-100 text-gray-400 text-center rounded-lg font-medium text-sm">
+            Update cart to continue
+          </span>
+        ) : (
+          <Link
+            href="/checkout"
+            className="block w-full py-3 bg-black text-white text-center rounded-lg font-medium text-sm hover:bg-gray-800 transition-colors"
+          >
+            Checkout
+          </Link>
+        )}
         <Link
           href="/"
           className="block w-full py-3 text-center text-sm text-gray-600 hover:text-gray-900"

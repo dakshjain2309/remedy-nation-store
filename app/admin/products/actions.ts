@@ -2,9 +2,9 @@
 
 import { revalidatePath } from 'next/cache';
 import { requireStoreAdmin } from '@/lib/admin/authorization';
-import type { ProductImage } from '@/types';
+import type { ProductImage, ProductVariant } from '@/types';
 
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_PRODUCT_IMAGES = 10;
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
@@ -13,6 +13,10 @@ const PRODUCT_IMAGE_BUCKET = 'product-images';
 function getString(formData: FormData, key: string): string {
   const value = formData.get(key);
   return typeof value === 'string' ? value.trim() : '';
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 function assertProductId(value: string): string {
@@ -133,6 +137,111 @@ export async function updateProduct(formData: FormData): Promise<void> {
   revalidatePath('/products');
   const slug = getString(formData, 'slug');
   if (slug) revalidatePath(`/product/${slug}`);
+}
+
+export async function saveProductVariant(formData: FormData): Promise<ProductVariant> {
+  const supabase = await requireStoreAdmin();
+  const productId = assertProductId(getString(formData, 'product_id'));
+  const variantIdValue = getString(formData, 'variant_id');
+  const variantId = variantIdValue ? assertProductId(variantIdValue) : null;
+  const name = getString(formData, 'name');
+  const sku = getString(formData, 'sku');
+  const priceText = getString(formData, 'price');
+  const stockText = getString(formData, 'stock_quantity');
+  const attributesText = getString(formData, 'attributes');
+
+  if (!name || name.length > 200) {
+    throw new Error('Variant name is required and must be 200 characters or fewer.');
+  }
+  if (sku.length > 200) {
+    throw new Error('Variant SKU must be 200 characters or fewer.');
+  }
+  if (priceText && !/^\d+(?:\.\d{1,2})?$/.test(priceText)) {
+    throw new Error('Enter a valid variant price with up to two decimal places.');
+  }
+  const price = priceText ? Number(priceText) : null;
+  if (price !== null && (!Number.isFinite(price) || price > 99999999.99)) {
+    throw new Error('Variant price is outside the allowed range.');
+  }
+  if (!/^\d+$/.test(stockText)) {
+    throw new Error('Variant stock must be a whole number.');
+  }
+  const stockQuantity = Number(stockText);
+  if (!Number.isSafeInteger(stockQuantity) || stockQuantity > 2147483647) {
+    throw new Error('Variant stock is outside the allowed range.');
+  }
+
+  let attributesValue: unknown;
+  try {
+    attributesValue = attributesText ? JSON.parse(attributesText) : {};
+  } catch {
+    throw new Error('Variant attributes must be valid JSON.');
+  }
+  if (
+    !isRecord(attributesValue) ||
+    Object.keys(attributesValue).length > 20
+  ) {
+    throw new Error('Variant attributes must be an object with at most 20 string values.');
+  }
+
+  const attributes: Record<string, string> = {};
+  for (const [rawKey, value] of Object.entries(attributesValue)) {
+    const key = rawKey.trim();
+    if (
+      !key ||
+      key.length > 100 ||
+      ['__proto__', 'constructor', 'prototype'].includes(key) ||
+      typeof value !== 'string' ||
+      value.length > 200 ||
+      Object.hasOwn(attributes, key)
+    ) {
+      throw new Error('Variant attributes must be an object with at most 20 string values.');
+    }
+    attributes[key] = value.trim();
+  }
+  const { data: product, error: productError } = await supabase
+    .from('products')
+    .select('id, slug')
+    .eq('id', productId)
+    .maybeSingle();
+  if (productError) throw new Error(`Unable to load product: ${productError.message}`);
+  if (!product) throw new Error('Product not found.');
+
+  const fields = {
+    name,
+    sku: sku || null,
+    price,
+    stock_quantity: stockQuantity,
+    attributes,
+    is_active: formData.get('is_active') === 'on',
+  };
+  const result = variantId
+    ? await supabase
+        .from('product_variants')
+        .update(fields)
+        .eq('id', variantId)
+        .eq('product_id', productId)
+        .select('id, product_id, name, sku, price, stock_quantity, attributes, is_active, created_at')
+        .maybeSingle()
+    : await supabase
+        .from('product_variants')
+        .insert({ product_id: productId, ...fields })
+        .select('id, product_id, name, sku, price, stock_quantity, attributes, is_active, created_at')
+        .single();
+
+  if (result.error) {
+    throw new Error(`Unable to save variant: ${result.error.message}`);
+  }
+  if (!result.data) {
+    throw new Error('Variant not found or update was not permitted.');
+  }
+
+  revalidatePath('/admin/products');
+  revalidatePath(`/admin/products/${productId}/edit`);
+  revalidatePath('/');
+  revalidatePath('/products');
+  revalidatePath(`/product/${product.slug}`);
+  return result.data as ProductVariant;
 }
 
 export async function uploadProductImage(formData: FormData): Promise<ProductImage> {

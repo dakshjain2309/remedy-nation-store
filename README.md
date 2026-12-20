@@ -52,7 +52,7 @@ npm install
 ### 3. Set up Supabase
 
 1. Create a new project at [supabase.com](https://supabase.com)
-2. Go to SQL Editor and run the migration file from `supabase/migrations/001_initial_schema.sql`
+2. Apply every SQL file in `supabase/migrations/` in ascending filename order. For a new project, do not skip the profile-security or `is_store_admin` prerequisite migrations.
 3. (Optional) Run `supabase/seed.sql` to add sample products
 4. Copy your project URL and keys from Settings > API
 

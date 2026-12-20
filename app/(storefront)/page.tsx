@@ -1,92 +1,236 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import Image from 'next/image';
+import Footer from '@/components/storefront/Footer';
 import { formatPrice } from '@/lib/utils';
 import { useCatalog } from '@/lib/store/use-catalog';
 import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
+import HomepageSections, {
+  type CmsPreviewProduct,
+  type CmsSectionMedia,
+} from '@/components/cms/HomepageSections';
+import {
+  getVisibleFeaturedProductIds,
+  getVisibleSectionMediaIds,
+  parseHomepageDocument,
+  type HomepageDocument,
+} from '@/lib/cms/homepage-document';
+import type { Product } from '@/types';
+
+type PublishedCmsResponse = {
+  document?: unknown;
+  media?: unknown;
+};
+
+type CmsMediaResponse = CmsSectionMedia & {
+  id: string;
+  content_type: string;
+  byte_size: number;
+};
 
 export default function HomePage() {
-  const [mounted, setMounted] = useState(false);
-  const { products, loading, error } = useCatalog();
+  const [cmsDocument, setCmsDocument] = useState<HomepageDocument | null>(null);
+  const [cmsMedia, setCmsMedia] = useState<Map<string, CmsSectionMedia>>(new Map());
+  const { products, categories, loading, error } = useCatalog();
 
   useEffect(() => {
-    setMounted(true);
+    const controller = new AbortController();
+    fetch('/api/cms/homepage', {
+      signal: controller.signal,
+      cache: 'no-store',
+    })
+      .then(async (response) => {
+        if (!response.ok) return null;
+        return await response.json() as PublishedCmsResponse;
+      })
+      .then((result) => {
+        if (!result) return;
+        const document = parseHomepageDocument(result.document);
+        if (!document) return;
+
+        const referencedIds = new Set(getVisibleSectionMediaIds(document));
+        const media = new Map<string, CmsSectionMedia>();
+        if (Array.isArray(result.media)) {
+          for (const value of result.media) {
+            if (!isCmsMediaResponse(value) || !referencedIds.has(value.id)) continue;
+            media.set(value.id, { url: value.url, alt_text: value.alt_text });
+          }
+        }
+        setCmsDocument(document);
+        setCmsMedia(media);
+      })
+      .catch((cause: unknown) => {
+        if (cause instanceof Error && cause.name !== 'AbortError') {
+          console.error('Published CMS homepage could not be loaded');
+        }
+      });
+
+    return () => controller.abort();
   }, []);
 
-  const activeProducts = products.filter(p => p.is_active);
+  const activeProducts = products.filter((product) => product.is_active);
+  const productMap = useMemo(() => {
+    return new Map<string, CmsPreviewProduct>(
+      activeProducts.map((product: Product) => [
+        product.id,
+        {
+          id: product.id,
+          name: product.name,
+          slug: product.slug,
+          price: product.price,
+          compare_at_price: product.compare_at_price,
+          image: product.images?.[0]
+            ? {
+                url: product.images[0].url,
+                alt_text: product.images[0].alt_text ?? product.name,
+              }
+            : undefined,
+          cartProduct: product,
+        },
+      ])
+    );
+  }, [activeProducts]);
 
-  if (!mounted || loading) {
+  const featuredProductIds = cmsDocument
+    ? getVisibleFeaturedProductIds(cmsDocument)
+    : [];
+  const featuredProducts = new Map(
+    featuredProductIds.flatMap((id) => {
+      const product = productMap.get(id);
+      return product ? [[id, product] as const] : [];
+    })
+  );
+  const hasFeaturedProductSection = Boolean(
+    cmsDocument?.sections.some(
+      (section) => section.visible && section.type === 'featured_products'
+    )
+  );
+
+  if (loading) {
     return (
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-          {[...Array(8)].map((_, i) => (
-            <div key={i} className="animate-pulse">
-              <div className="aspect-square bg-gray-200 rounded-lg mb-3" />
-              <div className="h-4 bg-gray-200 rounded w-3/4 mb-2" />
-              <div className="h-4 bg-gray-200 rounded w-1/4" />
-            </div>
-          ))}
-        </div>
-      </main>
+      <>
+        <main className="mx-auto max-w-6xl px-4 py-8">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {[...Array(8)].map((_, index) => (
+              <div key={index} className="animate-pulse">
+                <div className="mb-3 aspect-square rounded-lg bg-gray-200" />
+                <div className="mb-2 h-4 w-3/4 rounded bg-gray-200" />
+                <div className="h-4 w-1/4 rounded bg-gray-200" />
+              </div>
+            ))}
+          </div>
+        </main>
+        <Footer />
+      </>
     );
   }
 
-  if (error) return <main className="max-w-6xl mx-auto px-4 py-8 text-center" role="alert">{error}</main>;
+  if (error) {
+    return (
+      <>
+        <main className="mx-auto max-w-6xl px-4 py-8 text-center" role="alert">
+          {error}
+        </main>
+        <Footer />
+      </>
+    );
+  }
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-8">
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
-        {activeProducts.map((product) => (
-          <article key={product.id} className="group">
-            <Link href={`/product/${product.slug}`} className="block">
-              <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden mb-3">
-                {product.images?.[0] ? (
-                  <img
-                    src={product.images[0].url}
-                    alt={product.name}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                  />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-gray-300">
-                    <svg className="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-                    </svg>
-                  </div>
-                )}
-              </div>
-            </Link>
+    <>
+      <main className="space-y-10 py-8">
+        {cmsDocument && (
+          <HomepageSections
+            document={cmsDocument}
+            media={cmsMedia}
+            products={featuredProducts}
+            categories={categories}
+          />
+        )}
 
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 flex-1">
-                <Link href={`/product/${product.slug}`}>
-                  <h2 className="text-sm font-medium text-gray-900 truncate hover:text-gray-600">
+        {!hasFeaturedProductSection && (
+          <div className="mx-auto w-full max-w-6xl space-y-10 px-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
+            {activeProducts.map((product) => (
+              <article key={product.id} className="group">
+                <Link
+                  href={`/product/${encodeURIComponent(product.slug)}`}
+                  aria-label={`View ${product.name}`}
+                  className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+                >
+                  <div className="relative mb-3 aspect-square overflow-hidden rounded-lg bg-gray-100">
+                    {product.images?.[0] ? (
+                      <Image
+                        src={product.images[0].url}
+                        alt={product.name}
+                        fill
+                        sizes="(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
+                        unoptimized
+                        className="object-cover transition-transform duration-300 group-hover:scale-105"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full items-center justify-center text-gray-300">
+                        <svg
+                          className="h-12 w-12"
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={1}
+                            d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6H6v12z"
+                          />
+                        </svg>
+                      </div>
+                    )}
+                  </div>
+                  <h2 className="truncate text-sm font-medium text-gray-900 hover:text-gray-600">
                     {product.name}
                   </h2>
-                </Link>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="text-sm font-semibold text-gray-900">
-                    {formatPrice(product.price)}
-                  </span>
-                  {product.compare_at_price && (
-                    <span className="text-xs text-gray-400 line-through">
-                      {formatPrice(product.compare_at_price)}
+                  <div className="mt-1 flex items-center gap-2">
+                    <span className="text-sm font-semibold text-gray-900">
+                      {formatPrice(product.price)}
                     </span>
-                  )}
+                    {product.compare_at_price && (
+                      <span className="text-xs text-gray-400 line-through">
+                        {formatPrice(product.compare_at_price)}
+                      </span>
+                    )}
+                  </div>
+                </Link>
+                <div className="mt-2 flex justify-end">
+                  <AddToCartMinimal product={product} />
                 </div>
-              </div>
-
-              <AddToCartMinimal product={product} />
-            </div>
-          </article>
-        ))}
-      </div>
-
-      {activeProducts.length === 0 && (
-        <p className="text-center text-gray-500 py-20">
-          No products available
-        </p>
-      )}
-    </main>
+              </article>
+            ))}
+          </div>
+          {activeProducts.length === 0 && (
+            <p className="py-20 text-center text-gray-500">No products available</p>
+          )}
+          </div>
+        )}
+      </main>
+      <Footer />
+    </>
   );
+}
+
+function isCmsMediaResponse(value: unknown): value is CmsMediaResponse {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const media = value as Record<string, unknown>;
+  return typeof media.id === 'string' &&
+    typeof media.url === 'string' &&
+    media.url === `/api/cms/media/${media.id}` &&
+    typeof media.content_type === 'string' &&
+    ['image/jpeg', 'image/png', 'image/webp', 'image/avif'].includes(media.content_type) &&
+    typeof media.byte_size === 'number' &&
+    Number.isInteger(media.byte_size) &&
+    media.byte_size > 0 &&
+    media.byte_size <= 10 * 1024 * 1024 &&
+    typeof media.alt_text === 'string' &&
+    media.alt_text.length <= 500;
 }

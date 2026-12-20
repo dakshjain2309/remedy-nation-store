@@ -1,0 +1,11 @@
+var R=require("../../../../../chunks/[turbopack]_runtime.js")("server/app/api/checkout/paypal/create/route.js")
+R.c("server/chunks/node_modules_@supabase_node-fetch_lib_index_20fpjo55fnzy0.js")
+R.c("server/chunks/_11yum5thav1v6._.js")
+R.c("server/chunks/[root-of-the-server]__0nlu0nqrx84zg._.js")
+R.c("server/chunks/[root-of-the-server]__1r7kbfkiw2xmu._.js")
+R.c("server/chunks/node_modules_0j_8zwjwey680._.js")
+R.c("server/chunks/node_modules_1mmmu03os3bnw._.js")
+R.c("server/chunks/_15edr66-1-bup._.js")
+R.c("server/chunks/_next-internal_server_app_api_checkout_paypal_create_route_actions_03idh1wpu9etu.js")
+R.m(57884)
+module.exports=R.m(57884).exports

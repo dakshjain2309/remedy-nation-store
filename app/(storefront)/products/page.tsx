@@ -1,55 +1,59 @@
 'use client';
 
-import { Suspense, useState, useEffect } from 'react';
+import { Suspense } from 'react';
 import Link from 'next/link';
-import { useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
+import Image from 'next/image';
 import { formatPrice } from '@/lib/utils';
 import { useCatalog } from '@/lib/store/use-catalog';
 import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
 
 function ProductsContent() {
-  const [mounted, setMounted] = useState(false);
   const searchParams = useSearchParams();
-  const { products, categories, loading, error } = useCatalog();
+  const router = useRouter();
 
   const categorySlug = searchParams.get('category');
-  const searchQuery = searchParams.get('search');
-  const sortBy = searchParams.get('sort');
+  const searchQuery = searchParams.get('search')?.trim() || null;
+  const sortBy = searchParams.get('sort') || '';
+  const featuredOnly = searchParams.get('featured') === 'true';
+  const offersOnly = searchParams.get('offers') === 'true';
+  const requestedPage = Number(searchParams.get('page') ?? 1);
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  const { products, categories, loading, error, total, pageCount } = useCatalog({
+    page,
+    pageSize: 24,
+    categorySlug,
+    search: searchQuery,
+    sort: sortBy,
+    featuredOnly,
+    offersOnly,
+  });
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
-
-  // Filter and sort products
-  let filteredProducts = [...products].filter(p => p.is_active);
-
-  if (categorySlug) {
-    const category = categories.find(c => c.slug === categorySlug);
-    if (category) {
-      filteredProducts = filteredProducts.filter(p => p.category_id === category.id);
-    }
-  }
-
-  if (searchQuery) {
-    const search = searchQuery.toLowerCase();
-    filteredProducts = filteredProducts.filter(p => p.name.toLowerCase().includes(search));
-  }
-
-  switch (sortBy) {
-    case 'price_asc':
-      filteredProducts.sort((a, b) => a.price - b.price);
-      break;
-    case 'price_desc':
-      filteredProducts.sort((a, b) => b.price - a.price);
-      break;
-    case 'name':
-      filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
-      break;
-  }
+  const filteredProducts = products;
+  const currentParams = new URLSearchParams(searchParams.toString());
+  const updateFilterUrl = (key: string, value: string) => {
+    const params = new URLSearchParams(currentParams);
+    if (value) params.set(key, value);
+    else params.delete(key);
+    params.delete('page');
+    const query = params.toString();
+    return query ? `/products?${query}` : '/products';
+  };
+  const pageUrl = (targetPage: number) => {
+    const params = new URLSearchParams(currentParams);
+    if (targetPage <= 1) params.delete('page');
+    else params.set('page', String(targetPage));
+    return `/products?${params.toString()}`;
+  };
 
   const currentCategory = categories.find((c) => c.slug === categorySlug);
+  const listingTitle = featuredOnly
+    ? 'Featured Products'
+    : offersOnly
+      ? 'Offers'
+      : currentCategory?.name || 'All Products';
 
-  if (!mounted || loading) {
+  if (loading) {
     return (
       <main className="max-w-6xl mx-auto px-4 py-8">
         <div className="h-8 bg-gray-200 rounded w-48 mb-6" />
@@ -75,11 +79,28 @@ function ProductsContent() {
         <nav className="text-sm text-gray-500 mb-2">
           <Link href="/" className="hover:text-gray-900">Home</Link>
           <span className="mx-2">/</span>
-          <span className="text-gray-900">{currentCategory?.name || 'All Products'}</span>
+          <span className="text-gray-900">{listingTitle}</span>
         </nav>
         <h1 className="text-2xl font-semibold text-gray-900">
-          {currentCategory?.name || 'All Products'}
+          {listingTitle}
         </h1>
+        <form action="/products" className="mt-4 flex gap-2">
+          <input
+            type="search"
+            name="search"
+            defaultValue={searchQuery ?? ''}
+            placeholder="Search products"
+            aria-label="Search products"
+            className="min-w-0 flex-1 rounded-lg border border-gray-200 px-3 py-2 text-sm"
+          />
+          {categorySlug && <input type="hidden" name="category" value={categorySlug} />}
+          {sortBy && <input type="hidden" name="sort" value={sortBy} />}
+          {featuredOnly && <input type="hidden" name="featured" value="true" />}
+          {offersOnly && <input type="hidden" name="offers" value="true" />}
+          <button type="submit" className="rounded-lg bg-black px-4 py-2 text-sm font-medium text-white">
+            Search
+          </button>
+        </form>
       </div>
 
       <div className="flex gap-8">
@@ -100,7 +121,7 @@ function ProductsContent() {
               {categories.map((cat) => (
                 <li key={cat.id}>
                   <Link
-                    href={`/products?category=${cat.slug}`}
+                    href={updateFilterUrl('category', cat.slug)}
                     className={`text-sm ${categorySlug === cat.slug ? 'text-black font-medium' : 'text-gray-600 hover:text-gray-900'}`}
                   >
                     {cat.name}
@@ -122,7 +143,7 @@ function ProductsContent() {
               ].map((opt) => (
                 <li key={opt.value}>
                   <Link
-                    href={`/products?${categorySlug ? `category=${categorySlug}&` : ''}${opt.value ? `sort=${opt.value}` : ''}`}
+                    href={updateFilterUrl('sort', opt.value)}
                     className={`text-sm ${(sortBy || '') === opt.value ? 'text-black font-medium' : 'text-gray-600 hover:text-gray-900'}`}
                   >
                     {opt.label}
@@ -135,8 +156,38 @@ function ProductsContent() {
 
         {/* Products Grid */}
         <div className="flex-1">
+          <div className="mb-4 grid grid-cols-2 gap-3 md:hidden">
+            <label className="text-xs text-gray-600">
+              Category
+              <select
+                value={categorySlug ?? ''}
+                onChange={(event) => router.push(updateFilterUrl('category', event.target.value))}
+                className="mt-1 w-full rounded border border-gray-200 bg-white px-2 py-2 text-sm"
+                aria-label="Filter by category"
+              >
+                <option value="">All categories</option>
+                {categories.map((category) => (
+                  <option key={category.id} value={category.slug}>{category.name}</option>
+                ))}
+              </select>
+            </label>
+            <label className="text-xs text-gray-600">
+              Sort by
+              <select
+                value={sortBy}
+                onChange={(event) => router.push(updateFilterUrl('sort', event.target.value))}
+                className="mt-1 w-full rounded border border-gray-200 bg-white px-2 py-2 text-sm"
+                aria-label="Sort products"
+              >
+                <option value="">Newest</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="name">Name</option>
+              </select>
+            </label>
+          </div>
           <p className="text-sm text-gray-500 mb-4">
-            {filteredProducts.length} product{filteredProducts.length !== 1 ? 's' : ''} found
+            {total} product{total !== 1 ? 's' : ''} found
           </p>
 
           {filteredProducts.length === 0 ? (
@@ -151,12 +202,15 @@ function ProductsContent() {
               {filteredProducts.map((product) => (
                 <article key={product.id} className="group">
                   <Link href={`/product/${product.slug}`} className="block">
-                    <div className="aspect-square bg-gray-100 rounded-lg overflow-hidden mb-3">
+                    <div className="relative aspect-square bg-gray-100 rounded-lg overflow-hidden mb-3">
                       {product.images?.[0] ? (
-                        <img
+                        <Image
                           src={product.images[0].url}
                           alt={product.name}
-                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          fill
+                          sizes="(min-width: 1024px) 33vw, 50vw"
+                          unoptimized
+                          className="object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
                         <div className="w-full h-full flex items-center justify-center text-gray-300">
@@ -192,6 +246,25 @@ function ProductsContent() {
                 </article>
               ))}
             </div>
+          )}
+          {pageCount > 1 && (
+            <nav aria-label="Product pages" className="mt-8 flex items-center justify-center gap-4">
+              {page > 1 ? (
+                <Link href={pageUrl(page - 1)} className="rounded border px-3 py-2 text-sm">
+                  Previous
+                </Link>
+              ) : (
+                <span className="rounded border px-3 py-2 text-sm text-gray-400">Previous</span>
+              )}
+              <span className="text-sm text-gray-600">Page {page} of {pageCount}</span>
+              {page < pageCount ? (
+                <Link href={pageUrl(page + 1)} className="rounded border px-3 py-2 text-sm">
+                  Next
+                </Link>
+              ) : (
+                <span className="rounded border px-3 py-2 text-sm text-gray-400">Next</span>
+              )}
+            </nav>
           )}
         </div>
       </div>

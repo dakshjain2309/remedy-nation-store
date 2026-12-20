@@ -2,6 +2,7 @@
 
 import { useEffect, useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import type { OnApproveData } from '@paypal/paypal-js';
 import {
   Container,
   Card,
@@ -19,34 +20,42 @@ function PayPalCheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const orderId = searchParams.get('orderId');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Boolean(orderId));
   const [error, setError] = useState<string | null>(null);
-  const [order, setOrder] = useState<any>(null);
+  const [order, setOrder] = useState<{ total: number; order_number: string } | null>(null);
   const clearCart = useCartStore((state) => state.clearCart);
+  const paypalClientId = process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID?.trim();
 
   useEffect(() => {
-    if (orderId) {
-      loadOrder();
-    } else {
-      setLoading(false);
-    }
-  }, [orderId]);
+    if (!orderId) return;
 
-  const loadOrder = async () => {
+    let active = true;
     const supabase = createClient();
-    const { data, error } = await supabase
+    void supabase
       .from('orders')
-      .select('*')
+      .select('total, order_number')
       .eq('id', orderId)
-      .single();
+      .single()
+      .then(({
+        data,
+        error,
+      }: {
+        data: { total: number; order_number: string } | null;
+        error: { message: string } | null;
+      }) => {
+        if (!active) return;
+        if (error) {
+          setError('Ordine non trovato');
+        } else {
+          setOrder(data);
+        }
+        setLoading(false);
+      });
 
-    if (error) {
-      setError('Ordine non trovato');
-    } else {
-      setOrder(data);
-    }
-    setLoading(false);
-  };
+    return () => {
+      active = false;
+    };
+  }, [orderId]);
 
   const createPayPalOrder = async () => {
     const response = await fetch('/api/checkout/paypal/create', {
@@ -62,7 +71,7 @@ function PayPalCheckoutContent() {
     return data.paypalOrderId;
   };
 
-  const onApprove = async (data: any) => {
+  const onApprove = async (data: OnApproveData) => {
     try {
       const response = await fetch('/api/checkout/paypal/capture', {
         method: 'POST',
@@ -80,8 +89,8 @@ function PayPalCheckoutContent() {
 
       clearCart();
       router.push(`/checkout/success?orderId=${orderId}`);
-    } catch (err: any) {
-      setError(err.message || 'Errore durante il pagamento');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Errore durante il pagamento');
     }
   };
 
@@ -132,19 +141,25 @@ function PayPalCheckoutContent() {
             </Box>
           )}
 
-          <PayPalScriptProvider
-            options={{
-              clientId: process.env.NEXT_PUBLIC_PAYPAL_CLIENT_ID!,
-              currency: 'EUR',
-            }}
-          >
-            <PayPalButtons
-              style={{ layout: 'vertical' }}
-              createOrder={createPayPalOrder}
-              onApprove={onApprove}
-              onError={() => setError('Errore durante il pagamento PayPal')}
-            />
-          </PayPalScriptProvider>
+          {paypalClientId ? (
+            <PayPalScriptProvider
+              options={{
+                clientId: paypalClientId,
+                currency: 'EUR',
+              }}
+            >
+              <PayPalButtons
+                style={{ layout: 'vertical' }}
+                createOrder={createPayPalOrder}
+                onApprove={onApprove}
+                onError={() => setError('Errore durante il pagamento PayPal')}
+              />
+            </PayPalScriptProvider>
+          ) : (
+            <Alert severity="info">
+              PayPal is disabled until payment credentials are configured. Use the available local checkout flow for testing.
+            </Alert>
+          )}
         </CardContent>
       </Card>
     </Container>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
@@ -32,6 +32,10 @@ import {
 import { useCartStore } from '@/lib/store/cart';
 import type { Profile } from '@/types';
 
+const subscribeToNothing = () => () => {};
+const getClientSnapshot = () => true;
+const getServerSnapshot = () => false;
+
 function isDemoMode(): boolean {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim().replace(/\\n/g, '').replace(/\n/g, '');
   return !url ||
@@ -46,12 +50,14 @@ export default function Header() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [anchorEl, setAnchorEl] = useState<null | HTMLElement>(null);
   const [user, setUser] = useState<Profile | null>(null);
-  const [mounted, setMounted] = useState(false);
+  const mounted = useSyncExternalStore(
+    subscribeToNothing,
+    getClientSnapshot,
+    getServerSnapshot
+  );
   const itemCount = useCartStore((state) => state.getItemCount());
 
   useEffect(() => {
-    setMounted(true);
-
     // Skip auth in demo mode
     if (isDemoMode()) {
       return;
@@ -97,13 +103,13 @@ export default function Header() {
 
   const navItems = [
     { label: 'Home', href: '/' },
-    { label: 'Prodotti', href: '/products' },
+    { label: 'Products', href: '/products' },
   ];
 
   const drawer = (
     <Box onClick={handleDrawerToggle} sx={{ textAlign: 'center' }}>
       <Typography variant="h6" sx={{ my: 2 }}>
-        Next Store
+        Remedy Nation
       </Typography>
       <Divider />
       <List>
@@ -151,7 +157,7 @@ export default function Header() {
                 mr: 4,
               }}
             >
-              Next Store
+              Remedy Nation
             </Typography>
 
             {!isMobile && (
@@ -212,26 +218,17 @@ export default function Header() {
                       href="/account"
                       onClick={handleMenuClose}
                     >
-                      Il mio account
+                      My Account
                     </MenuItem>
                     <MenuItem
                       component={Link}
                       href="/account/orders"
                       onClick={handleMenuClose}
                     >
-                      I miei ordini
+                      My Orders
                     </MenuItem>
-                    {user.role === 'admin' && (
-                      <MenuItem
-                        component={Link}
-                        href="/dashboard"
-                        onClick={handleMenuClose}
-                      >
-                        Dashboard Admin
-                      </MenuItem>
-                    )}
                     <Divider />
-                    <MenuItem onClick={handleLogout}>Esci</MenuItem>
+                    <MenuItem onClick={handleLogout}>Sign Out</MenuItem>
                   </Menu>
                 </>
               ) : (
@@ -241,7 +238,7 @@ export default function Header() {
                   variant="outlined"
                   size="small"
                 >
-                  Accedi
+                  Sign In
                 </Button>
               )}
             </Box>

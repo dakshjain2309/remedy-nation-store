@@ -81,7 +81,7 @@ export type PaymentStatus =
   | 'failed'
   | 'refunded';
 
-export type PaymentMethod = 'stripe' | 'paypal' | 'cod'; // cod = cash on delivery
+export type PaymentMethod = 'stripe' | 'paypal' | 'cod' | 'razorpay'; // cod = cash on delivery
 
 export interface Order {
   id: string;
@@ -98,6 +98,9 @@ export interface Order {
   billing_address_id: string | null;
   stripe_payment_intent_id: string | null;
   paypal_order_id: string | null;
+  razorpay_order_id: string | null;
+  razorpay_payment_id: string | null;
+  cod_fee: number;
   notes: string | null;
   created_at: string;
   updated_at: string;

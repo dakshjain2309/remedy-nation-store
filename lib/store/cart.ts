@@ -1,10 +1,11 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { CartItem, Product, ProductVariant } from '@/types';
+import type { CartItem, Product, ProductVariant } from '@/types';
+import { canAddCartQuantity, clampCartQuantity } from '@/lib/checkout/cart-policy';
 
 interface CartState {
   items: CartItem[];
-  addItem: (product: Product, variant?: ProductVariant, quantity?: number) => void;
+  addItem: (product: Product, variant?: ProductVariant, quantity?: number) => boolean;
   removeItem: (itemId: string) => void;
   updateQuantity: (itemId: string, quantity: number) => void;
   clearCart: () => void;
@@ -18,6 +19,13 @@ export const useCartStore = create<CartState>()(
       items: [],
 
       addItem: (product: Product, variant?: ProductVariant, quantity: number = 1) => {
+        const availableStock = variant?.stock_quantity ?? product.stock_quantity;
+        if (!product.is_active || (variant && (!variant.is_active || variant.product_id !== product.id)) ||
+            !canAddCartQuantity(0, quantity, availableStock)) {
+          return false;
+        }
+
+        let accepted = false;
         set((state) => {
           const existingItemIndex = state.items.findIndex(
             (item) =>
@@ -26,8 +34,13 @@ export const useCartStore = create<CartState>()(
           );
 
           if (existingItemIndex > -1) {
+            const nextQuantity = state.items[existingItemIndex].quantity + quantity;
+            if (!canAddCartQuantity(state.items[existingItemIndex].quantity, quantity, availableStock)) {
+              return state;
+            }
             const newItems = [...state.items];
-            newItems[existingItemIndex].quantity += quantity;
+            newItems[existingItemIndex] = { ...newItems[existingItemIndex], quantity: nextQuantity };
+            accepted = true;
             return { items: newItems };
           }
 
@@ -38,8 +51,10 @@ export const useCartStore = create<CartState>()(
             quantity,
           };
 
+          accepted = true;
           return { items: [...state.items, newItem] };
         });
+        return accepted;
       },
 
       removeItem: (itemId: string) => {
@@ -49,15 +64,24 @@ export const useCartStore = create<CartState>()(
       },
 
       updateQuantity: (itemId: string, quantity: number) => {
+        if (!Number.isInteger(quantity)) return;
         if (quantity < 1) {
           get().removeItem(itemId);
           return;
         }
 
+        const item = get().items.find((entry) => entry.id === itemId);
+        if (!item || !Number.isFinite(quantity)) return;
+        const availableStock = item.variant?.stock_quantity ?? item.product.stock_quantity;
+        const maxQuantity = clampCartQuantity(availableStock, availableStock);
+        if (maxQuantity < 1) {
+          get().removeItem(itemId);
+          return;
+        }
         set((state) => ({
-          items: state.items.map((item) =>
-            item.id === itemId ? { ...item, quantity } : item
-          ),
+          items: state.items.map((entry) => entry.id === itemId
+            ? { ...entry, quantity: clampCartQuantity(quantity, maxQuantity) }
+            : entry),
         }));
       },
 

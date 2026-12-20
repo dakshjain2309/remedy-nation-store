@@ -1,143 +1,96 @@
-'use client';
+import { cache } from 'react';
+import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
+import type { Category, Product, ProductImage, ProductVariant } from '@/types';
+import { createClient } from '@/lib/supabase/server';
+import ProductDetails from './ProductDetails';
 
-import { useState, useEffect } from 'react';
-import { useParams, notFound } from 'next/navigation';
-import Link from 'next/link';
-import { formatPrice } from '@/lib/utils';
-import { useCatalog } from '@/lib/store/use-catalog';
-import ProductVariantSelectorMinimal from '@/components/storefront/ProductVariantSelectorMinimal';
+type StorefrontProduct = Product & {
+  category?: Category;
+  images: ProductImage[];
+  variants: ProductVariant[];
+};
 
-export default function ProductPage() {
-  const params = useParams();
-  const slug = params.slug as string;
-  const [mounted, setMounted] = useState(false);
-  const { products, loading, error } = useCatalog();
+const getProduct = cache(async (slug: string): Promise<StorefrontProduct | null> => {
+  const supabase = await createClient();
+  const { data: rawProduct, error: productError } = await supabase
+    .from('products')
+    .select('*')
+    .eq('slug', slug)
+    .eq('is_active', true)
+    .maybeSingle();
 
-  useEffect(() => {
-    setMounted(true);
-  }, []);
+  if (productError) {
+    console.error('Product lookup failed:', productError.message);
+    throw new Error('Unable to load product');
+  }
+  if (!rawProduct) return null;
 
-  const product = products.find(p => p.slug === slug && p.is_active);
-
-  if (!mounted || loading) {
-    return (
-      <main className="max-w-6xl mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          <div className="aspect-square bg-gray-200 rounded-xl animate-pulse" />
-          <div className="space-y-4">
-            <div className="h-4 bg-gray-200 rounded w-1/4" />
-            <div className="h-8 bg-gray-200 rounded w-3/4" />
-            <div className="h-8 bg-gray-200 rounded w-1/3" />
-          </div>
-        </div>
-      </main>
-    );
+  const product = rawProduct as unknown as Product;
+  const [imagesResult, variantsResult, categoryResult] = await Promise.all([
+    supabase.from('product_images').select('*')
+      .eq('product_id', product.id)
+      .order('position', { ascending: true })
+      .order('created_at', { ascending: true }),
+    supabase.from('product_variants').select('*')
+      .eq('product_id', product.id)
+      .eq('is_active', true),
+    product.category_id
+      ? supabase.from('categories').select('*').eq('id', product.category_id).eq('is_active', true).maybeSingle()
+      : Promise.resolve({ data: null, error: null }),
+  ]);
+  for (const result of [imagesResult, variantsResult, categoryResult]) {
+    if (result.error) {
+      console.error('Product detail lookup failed:', result.error.message);
+      throw new Error('Unable to load product details');
+    }
   }
 
-  if (error) return <main className="max-w-6xl mx-auto px-4 py-8 text-center" role="alert">{error}</main>;
+  return {
+    ...product,
+    digital_file_url: null,
+    category: categoryResult.data as Category | undefined,
+    images: (imagesResult.data || []) as ProductImage[],
+    variants: (variantsResult.data || []) as ProductVariant[],
+  };
+});
 
-  if (!product) {
-    return (
-      <main className="max-w-6xl mx-auto px-4 py-8 text-center">
-        <h1 className="text-xl font-semibold text-gray-900 mb-4">Product not found</h1>
-        <Link href="/" className="text-blue-600 hover:underline">
-          Back to store
-        </Link>
-      </main>
-    );
-  }
+type PageProps = { params: Promise<{ slug: string }> };
 
-  const mainImage = product.images?.[0];
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { slug } = await params;
+  const product = await getProduct(slug);
+  if (!product) return { title: 'Product not found | Remedy Nation' };
 
-  return (
-    <main className="max-w-6xl mx-auto px-4 py-8">
-      {/* Breadcrumb */}
-      <nav className="text-sm text-gray-500 mb-6">
-        <Link href="/" className="hover:text-gray-900">Home</Link>
-        <span className="mx-2">/</span>
-        <span className="text-gray-900">{product.name}</span>
-      </nav>
+  const description = (product.description || `Shop ${product.name} at Remedy Nation.`)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 160);
+  const image = product.images[0]?.url;
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-        {/* Image */}
-        <div className="aspect-square bg-gray-100 rounded-xl overflow-hidden">
-          {mainImage ? (
-            <img
-              src={mainImage.url}
-              alt={product.name}
-              className="w-full h-full object-cover"
-            />
-          ) : (
-            <div className="w-full h-full flex items-center justify-center text-gray-300">
-              <svg className="w-20 h-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
-              </svg>
-            </div>
-          )}
-        </div>
+  return {
+    title: `${product.name} | Remedy Nation`,
+    description,
+    alternates: { canonical: `/product/${encodeURIComponent(product.slug)}` },
+    openGraph: {
+      title: product.name,
+      description,
+      type: 'website',
+      ...(image ? { images: [{ url: image, alt: product.name }] } : {}),
+    },
+    twitter: {
+      card: image ? 'summary_large_image' : 'summary',
+      title: product.name,
+      description,
+      ...(image ? { images: [image] } : {}),
+    },
+  };
+}
 
-        {/* Info */}
-        <div>
-          {product.category && (
-            <Link
-              href={`/products?category=${product.category.slug}`}
-              className="text-sm text-gray-500 hover:text-gray-700 uppercase tracking-wide"
-            >
-              {product.category.name}
-            </Link>
-          )}
-
-          <h1 className="text-2xl font-semibold text-gray-900 mt-1 mb-4">
-            {product.name}
-          </h1>
-
-          <div className="flex items-center gap-3 mb-6">
-            <span className="text-2xl font-bold text-gray-900">
-              {formatPrice(product.price)}
-            </span>
-            {product.compare_at_price && (
-              <span className="text-lg text-gray-400 line-through">
-                {formatPrice(product.compare_at_price)}
-              </span>
-            )}
-          </div>
-
-          {/* Tags */}
-          <div className="flex gap-2 mb-6">
-            {product.type === 'digital' && (
-              <span className="px-2 py-1 text-xs bg-blue-50 text-blue-600 rounded">
-                Digital
-              </span>
-            )}
-            {product.stock_quantity > 0 ? (
-              <span className="px-2 py-1 text-xs bg-green-50 text-green-600 rounded">
-                In stock
-              </span>
-            ) : (
-              <span className="px-2 py-1 text-xs bg-red-50 text-red-600 rounded">
-                Sold out
-              </span>
-            )}
-          </div>
-
-          <div className="border-t border-gray-100 pt-6 mb-6">
-            <ProductVariantSelectorMinimal
-              product={product}
-              variants={product.variants || []}
-            />
-          </div>
-
-          {/* Description */}
-          {product.description && (
-            <div className="border-t border-gray-100 pt-6">
-              <h2 className="text-sm font-medium text-gray-900 mb-2">Description</h2>
-              <p className="text-sm text-gray-600 whitespace-pre-wrap">
-                {product.description}
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
-    </main>
-  );
+export default async function ProductPage({ params }: PageProps) {
+  const { slug } = await params;
+  const product = await getProduct(slug);
+  if (!product) notFound();
+  return <ProductDetails product={product} />;
 }

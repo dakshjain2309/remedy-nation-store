@@ -1,0 +1,312 @@
+\set ON_ERROR_STOP on
+
+\echo 'Preflight: verifying the supplied production schema before applying Website Editor requirements.'
+
+DO $production_preflight$
+DECLARE
+  missing_objects text;
+  profiles_rls boolean;
+  product_images_bucket_exists boolean;
+  unsafe_storage_policies text[];
+  conflicting_storage_policies text[];
+BEGIN
+  WITH required_tables(schema_name, table_name) AS (
+    VALUES
+      ('public', 'profiles'),
+      ('public', 'categories'),
+      ('public', 'products'),
+      ('public', 'product_images'),
+      ('public', 'product_variants'),
+      ('public', 'addresses'),
+      ('public', 'shipping_methods'),
+      ('public', 'orders'),
+      ('public', 'order_items'),
+      ('public', 'digital_downloads'),
+      ('public', 'store_settings'),
+      ('public', 'payments'),
+      ('public', 'payment_webhook_events')
+  )
+  SELECT string_agg(format('%I.%I', required.schema_name, required.table_name), ', ')
+  INTO missing_objects
+  FROM required_tables AS required
+  WHERE to_regclass(format('%I.%I', required.schema_name, required.table_name)) IS NULL;
+
+  IF missing_objects IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Production preflight failed; expected existing tables are missing: %',
+      missing_objects;
+  END IF;
+
+  WITH required_columns(table_name, column_name) AS (
+    VALUES
+      ('profiles', 'id'),
+      ('profiles', 'email'),
+      ('profiles', 'full_name'),
+      ('profiles', 'phone'),
+      ('profiles', 'role'),
+      ('profiles', 'created_at'),
+      ('profiles', 'updated_at'),
+      ('products', 'id'),
+      ('products', 'is_active'),
+      ('product_images', 'product_id'),
+      ('orders', 'id'),
+      ('order_items', 'order_id')
+  )
+  SELECT string_agg(format('public.%I.%I', required.table_name, required.column_name), ', ')
+  INTO missing_objects
+  FROM required_columns AS required
+  WHERE NOT EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_attribute AS attribute
+    WHERE attribute.attrelid = to_regclass(format('public.%I', required.table_name))
+      AND attribute.attname = required.column_name
+      AND attribute.attnum > 0
+      AND NOT attribute.attisdropped
+  );
+
+  IF missing_objects IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Production preflight failed; expected existing columns are missing: %',
+      missing_objects;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class AS relation
+    WHERE relation.oid = ANY (ARRAY[
+      'public.profiles'::regclass,
+      'public.categories'::regclass,
+      'public.products'::regclass,
+      'public.product_images'::regclass,
+      'public.product_variants'::regclass,
+      'public.addresses'::regclass,
+      'public.shipping_methods'::regclass,
+      'public.orders'::regclass,
+      'public.order_items'::regclass,
+      'public.digital_downloads'::regclass,
+      'public.store_settings'::regclass,
+      'public.payments'::regclass,
+      'public.payment_webhook_events'::regclass
+    ])
+      AND NOT relation.relrowsecurity
+  ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; every existing store and payment table must retain RLS';
+  END IF;
+
+  SELECT relrowsecurity
+  INTO profiles_rls
+  FROM pg_catalog.pg_class
+  WHERE oid = 'public.profiles'::regclass;
+
+  IF profiles_rls IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Production preflight failed; RLS must be enabled on public.profiles';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_policy
+    WHERE polrelid = 'public.profiles'::regclass
+      AND polcmd IN ('a', 'w', 'd', '*')
+  ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; profile write policies exist. Reconcile them manually before deployment.';
+  END IF;
+
+  IF to_regprocedure('public.handle_new_user()') IS NULL
+     OR NOT EXISTS (
+       SELECT 1
+       FROM pg_catalog.pg_trigger AS trigger
+       WHERE trigger.tgrelid = 'auth.users'::regclass
+         AND trigger.tgname = 'on_auth_user_created'
+         AND NOT trigger.tgisinternal
+         AND trigger.tgenabled IN ('O', 'A')
+     ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; the existing enabled profile signup function and trigger are required';
+  END IF;
+
+  IF to_regprocedure('public.is_store_admin()') IS NULL THEN
+    RAISE EXCEPTION
+      'Production preflight failed; public.is_store_admin() is required';
+  END IF;
+
+  IF to_regprocedure('public.guard_profile_role_assignment()') IS NOT NULL
+     OR EXISTS (
+       SELECT 1
+       FROM pg_catalog.pg_trigger AS trigger
+       WHERE trigger.tgrelid = 'public.profiles'::regclass
+         AND trigger.tgname = 'guard_profile_role_assignment'
+         AND NOT trigger.tgisinternal
+     ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; the role guard function or trigger already exists. Inspect it and prepare a separate reconciliation.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_class AS relation
+    JOIN pg_catalog.pg_namespace AS namespace
+      ON namespace.oid = relation.relnamespace
+    WHERE namespace.nspname = 'public'
+      AND relation.relname IN (
+        'cms_pages',
+        'cms_page_versions',
+        'cms_media',
+        'cms_page_version_media',
+        'cms_publication_events'
+      )
+  ) OR EXISTS (
+    SELECT 1
+    FROM pg_catalog.pg_proc AS procedure
+    JOIN pg_catalog.pg_namespace AS namespace
+      ON namespace.oid = procedure.pronamespace
+    WHERE namespace.nspname = 'public'
+      AND procedure.proname LIKE 'cms\_%' ESCAPE '\'
+  ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; CMS database objects already exist. Inspect and reconcile them instead of applying the foundation migration.';
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM storage.buckets
+    WHERE id IN ('cms-draft-media', 'cms-published-media')
+  ) THEN
+    RAISE EXCEPTION
+      'Production preflight failed; a CMS media bucket already exists. Inspect bucket settings before proceeding.';
+  END IF;
+
+  SELECT EXISTS (
+    SELECT 1 FROM storage.buckets WHERE id = 'product-images'
+  )
+  INTO product_images_bucket_exists;
+
+  IF NOT product_images_bucket_exists THEN
+    RAISE EXCEPTION
+      'Production preflight failed; the existing product-images bucket is missing';
+  END IF;
+
+  SELECT array_agg(
+    format(
+      '%I (command=%s, roles=%s, USING=%s, CHECK=%s)',
+      policy.policyname,
+      policy.cmd,
+      policy.roles,
+      coalesce(policy.qual, '<none>'),
+      coalesce(policy.with_check, '<none>')
+    )
+    ORDER BY policy.policyname
+  )
+  INTO unsafe_storage_policies
+  FROM pg_catalog.pg_policies AS policy
+  WHERE policy.schemaname = 'storage'
+    AND policy.tablename = 'objects'
+    AND CASE policy.cmd
+      WHEN 'SELECT' THEN
+        policy.qual IS NULL
+        OR policy.qual !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR policy.qual ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR policy.qual ~* 'cms-draft-media|cms-published-media'
+      WHEN 'INSERT' THEN
+        policy.with_check IS NULL
+        OR policy.with_check !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR policy.with_check ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR policy.with_check ~* 'cms-draft-media|cms-published-media'
+      WHEN 'UPDATE' THEN
+        policy.qual IS NULL
+        OR policy.qual !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR coalesce(policy.with_check, policy.qual) !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR policy.qual ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR coalesce(policy.with_check, policy.qual) ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR policy.qual ~* 'cms-draft-media|cms-published-media'
+        OR coalesce(policy.with_check, policy.qual) ~* 'cms-draft-media|cms-published-media'
+      WHEN 'DELETE' THEN
+        policy.qual IS NULL
+        OR policy.qual !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR policy.qual ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR policy.qual ~* 'cms-draft-media|cms-published-media'
+      WHEN 'ALL' THEN
+        policy.qual IS NULL
+        OR policy.qual !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR coalesce(policy.with_check, policy.qual) !~* '^[[:space:]()]*bucket_id[[:space:]]*=[[:space:]]*''[^'']+''([[:space:]]*::[[:space:]]*text)?[[:space:]()]*(and([[:space:]]|[(])|$)'
+        OR policy.qual ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR coalesce(policy.with_check, policy.qual) ~* '(^|[^a-z_])or([^a-z_]|$)'
+        OR policy.qual ~* 'cms-draft-media|cms-published-media'
+        OR coalesce(policy.with_check, policy.qual) ~* 'cms-draft-media|cms-published-media'
+      ELSE true
+    END;
+
+  IF unsafe_storage_policies IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Production preflight failed; storage.objects has policies that are not provably restricted to one non-CMS bucket. Review these policies manually before proceeding: %',
+      array_to_string(unsafe_storage_policies, '; ');
+  END IF;
+
+  SELECT array_agg(policy.policyname ORDER BY policy.policyname)
+  INTO conflicting_storage_policies
+  FROM pg_catalog.pg_policies AS policy
+  WHERE policy.schemaname = 'storage'
+    AND policy.tablename = 'objects'
+    AND policy.policyname = ANY (ARRAY[
+      'cms_draft_media_admin_all',
+      'cms_published_media_admin_select',
+      'cms_published_media_admin_insert',
+      'cms_published_media_admin_update',
+      'cms_published_media_admin_delete',
+      'cms_media_anon_write_guard',
+      'cms_media_authenticated_guard'
+    ]);
+
+  IF conflicting_storage_policies IS NOT NULL THEN
+    RAISE EXCEPTION
+      'Production preflight failed; CMS Storage policy names already exist and require manual reconciliation: %',
+      array_to_string(conflicting_storage_policies, ', ');
+  END IF;
+
+  RAISE NOTICE
+    'Preflight passed. This script does not replay migration 001 or alter payments, payment_webhook_events, product_images, or product-images.';
+END;
+$production_preflight$;
+
+\echo 'Existing Storage policies passed the bucket-scoped preflight; baseline follows.'
+SELECT
+  policyname,
+  permissive,
+  roles,
+  cmd,
+  qual,
+  with_check
+FROM pg_catalog.pg_policies
+WHERE schemaname = 'storage'
+  AND tablename = 'objects'
+ORDER BY policyname;
+
+\echo 'Step 1/8: validate or safely create the store-admin authorization prerequisite.'
+\ir ../migrations/20261026213300_is_store_admin_prerequisite.sql
+
+\echo 'Step 2/8: repair the known legacy profile admin SELECT policy when present.'
+\ir ../migrations/20261028120000_fix_profile_admin_select_recursion.sql
+
+\echo 'Step 3/8: validate and harden the existing signup profile trigger.'
+\ir ../migrations/20261028121000_fix_signup_profile_search_path.sql
+
+\echo 'Step 4/8: install the missing profile role-protection function and trigger.'
+BEGIN;
+\ir ../migrations/20261026213100_prevent_profile_role_escalation.sql
+COMMIT;
+
+\echo 'Step 5/8: install restricted profile updates after role protection.'
+\ir ../migrations/20261026213200_secure_customer_profile_updates.sql
+
+\echo 'Step 6/8: install the Website Editor CMS foundation.'
+\ir ../migrations/20261026213400_website_editor_foundation.sql
+
+\echo 'Step 7/8: replace the invalid JSONB object-length call in the CMS validator.'
+\ir ../migrations/20261028122000_fix_cms_jsonb_object_length.sql
+
+\echo 'Step 8/8: allow canonical legacy product UUIDs in featured-product references.'
+\ir ../migrations/20261028123000_accept_legacy_product_uuid_versions.sql
+
+\echo 'Post-deployment verification:'
+\ir ./production-website-editor-verify.sql

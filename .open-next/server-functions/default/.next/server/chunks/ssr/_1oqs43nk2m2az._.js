@@ -1,0 +1,3 @@
+(()=>{"use strict";module.exports=[92085,a=>{var b=a.i(5050);let c=(0,b.createServerReference)("40e87cd34cb61414093581cc8543eadccecbe75746",b.callServer,void 0,b.findSourceMapURL,"uploadProductImage");a.s(["f",0,c])},5050,(a,b,c)=>{Object.defineProperty(c,"__esModule",{value:!0});var d={callServer:function(){return f.callServer},createServerReference:function(){return h.createServerReference},findSourceMapURL:function(){return g.findSourceMapURL}};for(var e in d)Object.defineProperty(c,e,{enumerable:!0,get:d[e]});let f=a.r(20611),g=a.r(1722),h=a.r(38783)}]})();
+
+//# sourceMappingURL=_1oqs43nk2m2az._.js.map

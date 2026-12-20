@@ -1,84 +1,99 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
-import { captureOrder } from '@/lib/paypal';
+import { createClient, createServiceClient } from '@/lib/supabase/server';
+import { captureOrder, getOrder } from '@/lib/paypal';
+import {
+  canAccessPaymentOrder,
+  extractCompletedPayPalCapture,
+  isPaymentEvidenceForOrder,
+} from '@/lib/payments/verification';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
 
 export async function POST(request: NextRequest) {
   try {
-    const { orderId, paypalOrderId } = await request.json();
-
-    if (!orderId || !paypalOrderId) {
-      return NextResponse.json(
-        { error: 'Order ID and PayPal Order ID required' },
-        { status: 400 }
-      );
-    }
-
-    // Capture the PayPal order
-    const captureResult = await captureOrder(paypalOrderId);
-
-    if (captureResult.status !== 'COMPLETED') {
-      return NextResponse.json(
-        { error: 'Payment not completed' },
-        { status: 400 }
-      );
+    const body: unknown = await request.json();
+    const orderId = isRecord(body) ? body.orderId : null;
+    const paypalOrderId = isRecord(body) ? body.paypalOrderId : null;
+    if (
+      typeof orderId !== 'string' ||
+      !/^[0-9a-f-]{36}$/i.test(orderId) ||
+      typeof paypalOrderId !== 'string' ||
+      !/^[A-Za-z0-9-]{1,36}$/.test(paypalOrderId)
+    ) {
+      return NextResponse.json({ error: 'Invalid order details' }, { status: 400 });
     }
 
     const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: 'Sign in to complete payment' }, { status: 401 });
+    }
 
-    // Update order status
-    await supabase
+    const { data: order, error: orderError } = await supabase
       .from('orders')
-      .update({
-        payment_status: 'paid',
-        status: 'processing',
-        paypal_order_id: paypalOrderId,
+      .select('id, user_id, payment_method, payment_status, total, paypal_order_id')
+      .eq('id', orderId)
+      .eq('user_id', user.id)
+      .maybeSingle();
+
+    if (orderError || !order) {
+      return NextResponse.json({ error: 'Order not found' }, { status: 404 });
+    }
+    if (!canAccessPaymentOrder(order, user.id, 'paypal') ||
+        order.paypal_order_id !== paypalOrderId) {
+      return NextResponse.json({ error: 'Payment does not match this order' }, { status: 409 });
+    }
+    if (order.payment_status === 'paid') {
+      return NextResponse.json({ success: true });
+    }
+    if (order.payment_status !== 'pending') {
+      return NextResponse.json({ error: 'Order cannot be paid' }, { status: 409 });
+    }
+
+    let paypalOrder;
+    try {
+      paypalOrder = await captureOrder(paypalOrderId);
+    } catch {
+      // PayPal can reject a repeated capture request after an earlier request completed.
+      paypalOrder = await getOrder(paypalOrderId);
+    }
+    const capture = extractCompletedPayPalCapture(paypalOrder);
+    if (
+      !capture ||
+      !isPaymentEvidenceForOrder({
+        orderId: order.id,
+        expectedProviderOrderId: order.paypal_order_id,
+        expectedAmount: Number(order.total),
+        expectedCurrency: 'EUR',
+        providerOrderId: capture.paypalOrderId,
+        referenceId: capture.referenceId,
+        amount: capture.amount,
+        currency: capture.currency,
       })
-      .eq('id', orderId);
+    ) {
+      return NextResponse.json({ error: 'PayPal payment could not be verified' }, { status: 409 });
+    }
 
-    // Update stock quantities
-    const { data: orderItems } = await supabase
-      .from('order_items')
-      .select('product_id, variant_id, quantity')
-      .eq('order_id', orderId);
-
-    if (orderItems) {
-      for (const item of orderItems) {
-        if (item.variant_id) {
-          const { data: variant } = await supabase
-            .from('product_variants')
-            .select('stock_quantity')
-            .eq('id', item.variant_id)
-            .single();
-
-          if (variant) {
-            await supabase
-              .from('product_variants')
-              .update({ stock_quantity: variant.stock_quantity - item.quantity })
-              .eq('id', item.variant_id);
-          }
-        } else {
-          const { data: product } = await supabase
-            .from('products')
-            .select('stock_quantity')
-            .eq('id', item.product_id)
-            .single();
-
-          if (product) {
-            await supabase
-              .from('products')
-              .update({ stock_quantity: product.stock_quantity - item.quantity })
-              .eq('id', item.product_id);
-          }
-        }
-      }
+    const serviceClient = await createServiceClient();
+    const { error: finalizeError } = await serviceClient.rpc('finalize_online_payment', {
+      p_provider: 'paypal',
+      p_event_id: `capture:${capture.captureId}`,
+      p_event_type: 'CAPTURE_API',
+      p_order_id: order.id,
+      p_provider_order_id: capture.paypalOrderId,
+      p_amount: capture.amount,
+      p_currency: capture.currency,
+    });
+    if (finalizeError) {
+      console.error('PayPal payment finalization failed:', finalizeError.code);
+      return NextResponse.json({ error: 'Unable to finalize payment' }, { status: 409 });
     }
 
     return NextResponse.json({ success: true });
-  } catch (error: any) {
-    console.error('PayPal capture error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Internal server error' },
-      { status: 500 }
-    );
+  } catch (error: unknown) {
+    console.error('PayPal capture failed:', error);
+    return NextResponse.json({ error: 'Unable to complete PayPal payment' }, { status: 500 });
   }
 }

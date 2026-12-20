@@ -2,7 +2,6 @@
 
 import { useState } from 'react';
 import { useCartStore } from '@/lib/store/cart';
-import { formatPrice } from '@/lib/utils';
 import type { Product, ProductVariant } from '@/types';
 
 interface Props {
@@ -15,18 +14,25 @@ export default function ProductVariantSelectorMinimal({ product, variants }: Pro
   const hasVariants = activeVariants.length > 0;
 
   const [selectedVariant, setSelectedVariant] = useState<ProductVariant | null>(
-    hasVariants ? activeVariants[0] : null
+    hasVariants
+      ? activeVariants.find((variant) => variant.stock_quantity > 0) || activeVariants[0]
+      : null
   );
   const [quantity, setQuantity] = useState(1);
   const [added, setAdded] = useState(false);
+  const [error, setError] = useState('');
   const addItem = useCartStore((state) => state.addItem);
 
   const currentStock = selectedVariant?.stock_quantity ?? product.stock_quantity;
-  const isOutOfStock = currentStock === 0;
+  const isOutOfStock = currentStock < 1;
 
   const handleAddToCart = () => {
     if (isOutOfStock) return;
-    addItem(product, selectedVariant || undefined, quantity);
+    setError('');
+    if (!addItem(product, selectedVariant || undefined, quantity)) {
+      setError('This quantity is unavailable. Please update your cart.');
+      return;
+    }
     setAdded(true);
     setTimeout(() => setAdded(false), 1500);
   };
@@ -41,7 +47,11 @@ export default function ProductVariantSelectorMinimal({ product, variants }: Pro
             {activeVariants.map((variant) => (
               <button
                 key={variant.id}
-                onClick={() => setSelectedVariant(variant)}
+                onClick={() => {
+                  setSelectedVariant(variant);
+                  setQuantity((current) => Math.max(1, Math.min(current, variant.stock_quantity || 1, 20)));
+                  setError('');
+                }}
                 disabled={variant.stock_quantity === 0}
                 className={`
                   px-3 py-2 text-sm rounded-lg border transition-all
@@ -64,6 +74,7 @@ export default function ProductVariantSelectorMinimal({ product, variants }: Pro
         <div className="flex items-center border border-gray-200 rounded-lg">
           <button
             onClick={() => setQuantity(Math.max(1, quantity - 1))}
+            disabled={quantity <= 1}
             className="w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-50"
           >
             -
@@ -71,11 +82,14 @@ export default function ProductVariantSelectorMinimal({ product, variants }: Pro
           <span className="w-10 text-center text-sm font-medium">{quantity}</span>
           <button
             onClick={() => setQuantity(Math.min(currentStock, quantity + 1))}
+            disabled={isOutOfStock || quantity >= Math.min(currentStock, 20)}
             className="w-10 h-10 flex items-center justify-center text-gray-600 hover:bg-gray-50"
           >
             +
           </button>
         </div>
+
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
 
         <button
           onClick={handleAddToCart}

@@ -1,153 +1,117 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { headers } from 'next/headers';
-import { stripe, constructWebhookEvent } from '@/lib/stripe';
+import { constructWebhookEvent, getStripe } from '@/lib/stripe';
 import { createServiceClient } from '@/lib/supabase/server';
+
+export const runtime = 'nodejs';
+
+function isOrderId(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value);
+}
+
+async function findSessionForPaymentIntent(paymentIntentId: string) {
+  const stripe = getStripe();
+  const sessions = await stripe.checkout.sessions.list({
+    payment_intent: paymentIntentId,
+    limit: 1,
+  });
+  return sessions.data[0] ?? null;
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.text();
-  const headersList = await headers();
-  const signature = headersList.get('stripe-signature');
-
+  const signature = request.headers.get('stripe-signature');
   if (!signature) {
     return NextResponse.json({ error: 'No signature' }, { status: 400 });
   }
 
   let event;
-
   try {
     event = constructWebhookEvent(Buffer.from(body), signature);
-  } catch (err: any) {
-    console.error('Webhook signature verification failed:', err.message);
+  } catch (error: unknown) {
+    console.error(
+      'Stripe webhook signature verification failed:',
+      error instanceof Error ? error.message : 'Unknown verification error'
+    );
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
   const supabase = await createServiceClient();
-
   try {
     switch (event.type) {
-      case 'checkout.session.completed': {
-        const session = event.data.object as any;
-        const orderId = session.metadata?.orderId;
+      case 'checkout.session.completed':
+      case 'checkout.session.async_payment_succeeded': {
+        const session = event.data.object;
+        if (session.payment_status !== 'paid' || !isOrderId(session.metadata?.orderId)) {
+          break;
+        }
+        if (
+          !session.id ||
+          session.amount_total === null ||
+          session.currency?.toUpperCase() !== 'EUR'
+        ) {
+          return NextResponse.json({ error: 'Invalid paid session details' }, { status: 400 });
+        }
 
-        if (orderId) {
-          // Update order status
-          await supabase
-            .from('orders')
-            .update({
-              payment_status: 'paid',
-              status: 'processing',
-              stripe_payment_intent_id: session.payment_intent,
-            })
-            .eq('id', orderId);
-
-          // Update stock quantities
-          const { data: orderItems } = await supabase
-            .from('order_items')
-            .select('product_id, variant_id, quantity')
-            .eq('order_id', orderId);
-
-          if (orderItems) {
-            for (const item of orderItems) {
-              if (item.variant_id) {
-                const { data: variant } = await supabase
-                  .from('product_variants')
-                  .select('stock_quantity')
-                  .eq('id', item.variant_id)
-                  .single();
-
-                if (variant) {
-                  await supabase
-                    .from('product_variants')
-                    .update({ stock_quantity: variant.stock_quantity - item.quantity })
-                    .eq('id', item.variant_id);
-                }
-              } else {
-                const { data: product } = await supabase
-                  .from('products')
-                  .select('stock_quantity')
-                  .eq('id', item.product_id)
-                  .single();
-
-                if (product) {
-                  await supabase
-                    .from('products')
-                    .update({ stock_quantity: product.stock_quantity - item.quantity })
-                    .eq('id', item.product_id);
-                }
-              }
-            }
-          }
-
-          // Create digital download links if applicable
-          const { data: digitalItems } = await supabase
-            .from('order_items')
-            .select(`
-              id,
-              product:products!inner(type, digital_file_url)
-            `)
-            .eq('order_id', orderId)
-            .eq('product.type', 'digital');
-
-          if (digitalItems) {
-            for (const item of digitalItems) {
-              const token = crypto.randomUUID();
-              const expiresAt = new Date();
-              expiresAt.setDate(expiresAt.getDate() + 7); // 7 days expiry
-
-              await supabase.from('digital_downloads').insert({
-                order_item_id: item.id,
-                download_token: token,
-                max_downloads: 5,
-                expires_at: expiresAt.toISOString(),
-              });
-            }
-          }
+        const { error } = await supabase.rpc('finalize_online_payment', {
+          p_provider: 'stripe',
+          p_event_id: event.id,
+          p_event_type: event.type,
+          p_order_id: session.metadata.orderId,
+          p_provider_order_id: session.id,
+          p_amount: session.amount_total / 100,
+          p_currency: session.currency.toUpperCase(),
+        });
+        if (error) {
+          console.error('Stripe payment finalization failed:', error.code);
+          return NextResponse.json({ error: 'Unable to finalize payment' }, { status: 500 });
         }
         break;
       }
 
       case 'payment_intent.payment_failed': {
-        const paymentIntent = event.data.object as any;
-        const orderId = paymentIntent.metadata?.orderId;
-
-        if (orderId) {
-          await supabase
+        const paymentIntent = event.data.object;
+        const session = await findSessionForPaymentIntent(paymentIntent.id);
+        const orderId = session?.metadata?.orderId;
+        if (session && isOrderId(orderId)) {
+          const { error } = await supabase
             .from('orders')
             .update({ payment_status: 'failed' })
-            .eq('id', orderId);
+            .eq('id', orderId)
+            .eq('payment_method', 'stripe')
+            .eq('stripe_payment_intent_id', session.id)
+            .eq('payment_status', 'pending');
+          if (error) throw error;
         }
         break;
       }
 
       case 'charge.refunded': {
-        const charge = event.data.object as any;
+        const charge = event.data.object;
         const paymentIntentId = charge.payment_intent;
-
-        const { data: order } = await supabase
-          .from('orders')
-          .select('id')
-          .eq('stripe_payment_intent_id', paymentIntentId)
-          .single();
-
-        if (order) {
-          await supabase
-            .from('orders')
-            .update({
-              payment_status: 'refunded',
-              status: 'refunded',
-            })
-            .eq('id', order.id);
+        if (typeof paymentIntentId === 'string') {
+          const session = await findSessionForPaymentIntent(paymentIntentId);
+          const orderId = session?.metadata?.orderId;
+          if (session && isOrderId(orderId)) {
+            const { error } = await supabase
+              .from('orders')
+              .update({ payment_status: 'refunded', status: 'refunded' })
+              .eq('id', orderId)
+              .eq('payment_method', 'stripe')
+              .eq('stripe_payment_intent_id', session.id)
+              .eq('payment_status', 'paid');
+            if (error) throw error;
+          }
         }
         break;
       }
     }
 
     return NextResponse.json({ received: true });
-  } catch (error: any) {
-    console.error('Webhook processing error:', error);
-    return NextResponse.json(
-      { error: error.message || 'Webhook processing failed' },
-      { status: 500 }
+  } catch (error: unknown) {
+    console.error(
+      'Stripe webhook processing failed:',
+      error instanceof Error ? error.message : 'Unknown processing error'
     );
+    return NextResponse.json({ error: 'Webhook processing failed' }, { status: 500 });
   }
 }
