@@ -13,8 +13,8 @@ type Destination = { href: string; label: string };
 type PreviewSize = 'desktop' | 'mobile';
 
 const INPUT_CLASS =
-  'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-gray-700 focus:ring-1 focus:ring-gray-700';
-const LABEL_CLASS = 'block text-sm font-medium text-gray-700';
+  'mt-1 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 py-2.5 text-sm text-[#171916] outline-none transition-colors focus:border-[#1c4532] focus:ring-2 focus:ring-[#1c4532]/20 dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee] dark:focus:border-[#3d7a5c]';
+const LABEL_CLASS = 'block text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]';
 const SOCIAL_NETWORKS: Array<{ value: HomepageFooterSocialNetwork; label: string }> = [
   { value: 'facebook', label: 'Facebook' },
   { value: 'instagram', label: 'Instagram' },
@@ -114,11 +114,11 @@ export default function FooterSettingsEditor({
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
         <div>
-          <h2 className="text-lg font-semibold text-gray-900">Brand Settings</h2>
-          <p className="mt-1 text-sm text-gray-600">
-            These values are saved with the draft and appear on the published storefront after publishing.
+          <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Brand settings</h2>
+          <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+            Update your storefront brand name, description, contact details, and copyright line.
           </p>
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -173,12 +173,12 @@ export default function FooterSettingsEditor({
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Footer Columns</h2>
-            <p className="mt-1 text-sm text-gray-600">
-              Hidden information-page links stay out of the storefront until their pages are published.
+            <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Footer columns &amp; clickable links</h2>
+            <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+              Configure Shop, Support, and Information links using internal paths (e.g. /contact) or HTTPS URLs.
             </p>
           </div>
           <button
@@ -187,15 +187,15 @@ export default function FooterSettingsEditor({
             onClick={() => update({
               columns: [...settings.columns, { title: '', links: [], visible: true }],
             })}
-            className="min-h-9 rounded border border-gray-300 px-3 text-sm disabled:opacity-40"
+            className="min-h-9 rounded-lg border border-[#e5e5e0] bg-white px-3.5 text-[13px] font-medium text-[#171916] hover:bg-[#efefeb] disabled:opacity-40 dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee] dark:hover:bg-[#212522] cursor-pointer"
           >
             Add column
           </button>
         </div>
         <div className="mt-4 space-y-4">
           {settings.columns.map((column, columnIndex) => (
-            <fieldset key={`${column.title}-${columnIndex}`} className="rounded-lg border border-gray-200 p-3 sm:p-4">
-              <legend className="px-1 text-sm font-medium text-gray-700">
+            <fieldset key={`${column.title}-${columnIndex}`} className="rounded-lg border border-[#e5e5e0] p-4 dark:border-[#2a2f2c]">
+              <legend className="px-1.5 text-[12px] font-semibold text-[#5c615a] dark:text-[#9aa097]">
                 Column {columnIndex + 1}
               </legend>
               <div className="flex flex-wrap items-end gap-2">
@@ -228,7 +228,7 @@ export default function FooterSettingsEditor({
                     (destination) => destination.href === link.href
                   ) || isSafeExternalHttpsUrl(link.href);
                   return (
-                    <div key={`${link.href}-${linkIndex}`} className="rounded-lg bg-gray-50 p-3">
+                    <div key={`${link.href}-${linkIndex}`} className="rounded-lg bg-[#f6f6f4] p-3.5 dark:bg-[#212522]">
                       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                         <TextField
                           label="Link label"
@@ -306,17 +306,17 @@ export default function FooterSettingsEditor({
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Social Media</h2>
-            <p className="mt-1 text-sm text-gray-600">Only HTTPS profile URLs are accepted.</p>
+            <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Social media links</h2>
+            <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">Connect Facebook, Instagram, X / Twitter, and other HTTPS profile URLs.</p>
           </div>
           <button
             type="button"
             disabled={settings.social_links.length >= SOCIAL_NETWORKS.length}
             onClick={addSocial}
-            className="min-h-9 rounded border border-gray-300 px-3 text-sm disabled:opacity-40"
+            className="min-h-9 rounded-lg border border-[#e5e5e0] bg-white px-3.5 text-[13px] font-medium text-[#171916] hover:bg-[#efefeb] disabled:opacity-40 dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee] dark:hover:bg-[#212522] cursor-pointer"
           >
             Add social profile
           </button>
@@ -328,7 +328,7 @@ export default function FooterSettingsEditor({
         />
         <div className="mt-3 space-y-3">
           {settings.social_links.map((social, index) => (
-            <div key={social.network} className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
+            <div key={social.network} className="grid gap-3 rounded-lg border border-[#e5e5e0] p-3.5 dark:border-[#2a2f2c] sm:grid-cols-[180px_minmax(0,1fr)_auto] sm:items-end">
               <label className={LABEL_CLASS}>
                 Platform
                 <select
@@ -377,9 +377,9 @@ export default function FooterSettingsEditor({
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
-        <h2 className="text-lg font-semibold text-gray-900">Design and Colour</h2>
-        <p className="mt-1 text-sm text-gray-600">Use the picker or enter a six-digit hexadecimal color.</p>
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
+        <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Design and colour</h2>
+        <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">Use the picker or enter a six-digit hexadecimal color.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <ColorField label="Footer background" value={settings.background_color} onChange={(background_color) => update({ background_color })} />
           <ColorField label="Column heading" value={settings.heading_color} onChange={(heading_color) => update({ heading_color })} />
@@ -399,9 +399,9 @@ export default function FooterSettingsEditor({
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
-        <h2 className="text-lg font-semibold text-gray-900">Responsive Layout</h2>
-        <p className="mt-1 text-sm text-gray-600">Column counts and alignment respond to the footer preview width.</p>
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
+        <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Responsive layout</h2>
+        <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">Column counts and alignment respond to the footer preview width.</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <SelectField label="Desktop columns" value={String(settings.desktop_columns)} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: String(value) }))} onChange={(value) => update({ desktop_columns: Number(value) })} />
           <SelectField label="Tablet columns" value={String(settings.tablet_columns)} options={[1, 2, 3, 4, 5].map((value) => ({ value: String(value), label: String(value) }))} onChange={(value) => update({ tablet_columns: Number(value) })} />
@@ -412,11 +412,11 @@ export default function FooterSettingsEditor({
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-5 sm:p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-gray-900">Live Footer Preview</h2>
-            <p className="mt-1 text-sm text-gray-600">This preview uses the same Footer component and unsaved draft values.</p>
+            <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">Live footer preview</h2>
+            <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">Uses the exact storefront Footer component with your current settings.</p>
           </div>
           <div className="flex gap-2" role="group" aria-label="Footer preview size">
             {(['desktop', 'mobile'] as const).map((size) => (
@@ -425,10 +425,10 @@ export default function FooterSettingsEditor({
                 type="button"
                 aria-pressed={previewSize === size}
                 onClick={() => setPreviewSize(size)}
-                className={`min-h-10 rounded-lg border px-3 text-sm font-medium ${
+                className={`min-h-9 rounded-lg border px-3.5 text-[13px] font-medium cursor-pointer ${
                   previewSize === size
-                    ? 'border-gray-900 bg-gray-900 text-white'
-                    : 'border-gray-300 bg-white text-gray-700'
+                    ? 'border-[#1c4532] bg-[#1c4532] text-white dark:border-[#3d7a5c] dark:bg-[#3d7a5c]'
+                    : 'border-[#e5e5e0] bg-white text-[#171916] hover:bg-[#efefeb] dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee]'
                 }`}
               >
                 {size === 'desktop' ? 'Desktop' : 'Mobile'}
@@ -508,13 +508,13 @@ function CheckField({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className={`flex min-h-10 items-center gap-2 text-sm text-gray-700 ${disabled ? 'opacity-50' : ''}`}>
+    <label className={`flex min-h-10 items-center gap-2 text-[13px] text-[#171916] dark:text-[#f1f2ee] ${disabled ? 'opacity-50' : ''}`}>
       <input
         type="checkbox"
         checked={checked}
         disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
-        className="h-4 w-4 accent-gray-900"
+        className="h-4 w-4 accent-[#1c4532] dark:accent-[#3d7a5c]"
       />
       {label}
     </label>
@@ -533,19 +533,19 @@ function ColorField({
   return (
     <label className={LABEL_CLASS}>
       {label}
-      <span className="mt-1 flex items-center gap-3 rounded-lg border border-gray-300 p-2">
+      <span className="mt-1 flex items-center gap-3 rounded-lg border border-[#e5e5e0] bg-white p-2 dark:border-[#2a2f2c] dark:bg-[#111312]">
         <input
           type="color"
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          className="h-9 w-12 cursor-pointer border-0 bg-transparent p-0"
+          className="h-8 w-10 cursor-pointer border-0 bg-transparent p-0"
           aria-label={`${label} color`}
         />
         <input
           value={value}
           maxLength={7}
           onChange={(event) => onChange(event.target.value)}
-          className="min-w-0 flex-1 border-0 bg-transparent text-sm font-normal text-gray-700 outline-none"
+          className="font-mono-num min-w-0 flex-1 border-0 bg-transparent text-[13px] font-normal text-[#171916] outline-none dark:text-[#f1f2ee]"
           aria-label={`${label} hexadecimal value`}
           spellCheck={false}
         />

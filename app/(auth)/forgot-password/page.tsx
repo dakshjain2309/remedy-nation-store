@@ -27,15 +27,21 @@ export default function ForgotPasswordPage() {
 
     try {
       const supabase = createClient();
-      const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/callback?next=/reset-password`,
+      const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+        redirectTo: `${window.location.origin}/auth/callback?next=/account/settings`,
       });
 
-      if (error) throw error;
+      if (resetError) throw resetError;
 
       setSuccess(true);
-    } catch (err: any) {
-      setError(err.message || 'Errore durante il reset della password');
+    } catch (err: unknown) {
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'object' && err !== null && 'message' in err && typeof err.message === 'string'
+            ? err.message
+            : 'Unable to send password reset email.';
+      setError(message);
     } finally {
       setLoading(false);
     }
@@ -46,13 +52,13 @@ export default function ForgotPasswordPage() {
       <Card>
         <CardContent sx={{ p: 4, textAlign: 'center' }}>
           <Typography variant="h5" gutterBottom>
-            Email inviata!
+            Reset email sent
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 3 }}>
-            Controlla la tua casella di posta per il link di reset della password.
+            Check your inbox for a link to reset your password.
           </Typography>
-          <Button component={Link} href="/login" variant="contained">
-            Torna al Login
+          <Button component={Link} href="/login?redirect=/account" variant="contained">
+            Back to Sign In
           </Button>
         </CardContent>
       </Card>
@@ -69,15 +75,15 @@ export default function ForgotPasswordPage() {
             href="/"
             sx={{ textDecoration: 'none', color: 'primary.main', fontWeight: 700 }}
           >
-            Next Store
+            Remedy Nation
           </Typography>
         </Box>
 
         <Typography variant="h5" gutterBottom>
-          Password dimenticata?
+          Forgot Password?
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Inserisci la tua email e ti invieremo un link per reimpostare la password.
+          Enter your email address and we will send you a link to reset your password.
         </Typography>
 
         {error && (
@@ -105,14 +111,14 @@ export default function ForgotPasswordPage() {
             disabled={loading}
             startIcon={loading && <CircularProgress size={20} />}
           >
-            {loading ? 'Invio...' : 'Invia link di reset'}
+            {loading ? 'Sending...' : 'Send Reset Link'}
           </Button>
         </form>
 
         <Box sx={{ textAlign: 'center', mt: 3 }}>
-          <Link href="/login">
+          <Link href="/login?redirect=/account">
             <Typography variant="body2" color="primary">
-              Torna al Login
+              Back to Sign In
             </Typography>
           </Link>
         </Box>

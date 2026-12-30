@@ -1,12 +1,48 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --rn-canvas: #faf8f4;
+  --rn-surface: #ffffff;
+  --rn-surface-muted: #f2ede3;
+  --rn-border: #e4dfd3;
+  --rn-ink: #1d211d;
+  --rn-ink-muted: #595e56;
+  --rn-accent: #1c4532;
+  --rn-accent-hover: #153526;
+  --rn-accent-soft: #edf3ef;
+  --rn-brass: #b08941;
+  --rn-brass-soft: #f5efe2;
+}
+
+.dark {
+  --rn-canvas: #111312;
+  --rn-surface: #181b19;
+  --rn-surface-muted: #212522;
+  --rn-border: #2a2f2c;
+  --rn-ink: #f1f2ee;
+  --rn-ink-muted: #9aa097;
+  --rn-accent: #3d7a5c;
+  --rn-accent-hover: #4a8d6c;
+  --rn-accent-soft: #1d2b24;
+}
 
 * {
   box-sizing: border-box;
 }
 
 body {
-  font-family: system-ui, -apple-system, sans-serif;
+  font-family: var(--font-plus-jakarta), system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-cormorant), Georgia, serif;
+}
+
+.font-mono-num {
+  font-family: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Toast animation */
@@ -20,3 +56,34 @@ body {
 }
 .toast-enter { animation: toast-in 0.2s ease-out; }
 .toast-exit { animation: toast-out 0.2s ease-in forwards; }
+
+/* Print layout for GST Tax Invoices, Receipts, Documents & Reports */
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .print-area {
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #111111 !important;
+  }
+  .print-reset-pad {
+    padding-left: 0 !important;
+  }
+  @page {
+    size: A4;
+    margin: 10mm;
+  }
+}

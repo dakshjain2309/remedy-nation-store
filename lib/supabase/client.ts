@@ -1,5 +1,17 @@
 import { createBrowserClient } from '@supabase/ssr';
 
+function isValidSupabaseHttpUrl(url: string): boolean {
+  if (!url || url === 'https://placeholder.supabase.co' || /placeholder|your_supabase/i.test(url)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function isDemoMode(): boolean {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '')
     .trim()
@@ -10,13 +22,11 @@ function isDemoMode(): boolean {
     .replace(/\\n/g, '')
     .replace(/\n/g, '');
 
-  const urlLooksPlaceholder =
-    !url || url === 'https://placeholder.supabase.co' || url.includes('placeholder');
   const anonKeyLooksPlaceholder =
-    !anonKey || anonKey === 'anon_placeholder' || anonKey.includes('placeholder');
+    !anonKey || anonKey === 'anon_placeholder' || /placeholder|your_supabase/i.test(anonKey);
 
-  // Treat any missing/placeholder config as demo mode to avoid crashing the app bundle.
-  return urlLooksPlaceholder || anonKeyLooksPlaceholder;
+  // Treat any missing/invalid/placeholder config as demo mode to avoid crashing the app bundle.
+  return !isValidSupabaseHttpUrl(url) || anonKeyLooksPlaceholder;
 }
 
 // Create a chainable mock query builder
@@ -58,11 +68,13 @@ export function createClient() {
       auth: {
         getUser: async () => ({ data: { user: null }, error: null }),
         signOut: async () => ({ error: null }),
-        signInWithPassword: async () => ({ data: { user: null, session: null }, error: { message: 'Demo mode - login disabled' } }),
-        signUp: async () => ({ data: { user: null, session: null }, error: { message: 'Demo mode - registration disabled' } }),
-        resetPasswordForEmail: async () => ({ error: { message: 'Demo mode - password reset disabled' } }),
+        signInWithPassword: async () => ({ data: { user: null, session: null }, error: { message: 'Account service is not configured in this environment yet.' } }),
+        signUp: async () => ({ data: { user: null, session: null }, error: { message: 'Account service is not configured in this environment yet.' } }),
+        resetPasswordForEmail: async () => ({ error: { message: 'Account service is not configured in this environment yet.' } }),
+        updateUser: async () => ({ data: { user: null }, error: { message: 'Account service is not configured in this environment yet.' } }),
       },
       from: () => createMockQueryBuilder(),
+      rpc: async () => ({ data: null, error: { message: 'Demo mode - RPC unavailable' } }),
     } as any;
   }
 

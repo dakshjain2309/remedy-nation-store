@@ -1,14 +1,29 @@
 import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
-import { Analytics } from '@vercel/analytics/next';
+import { Plus_Jakarta_Sans, JetBrains_Mono, Cormorant_Garamond } from 'next/font/google';
 import ThemeRegistry from '@/components/shared/ThemeRegistry';
 import './globals.css';
 
-const inter = Inter({ subsets: ['latin'] });
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+  variable: '--font-plus-jakarta',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-jetbrains-mono',
+});
+
+const cormorantGaramond = Cormorant_Garamond({
+  subsets: ['latin'],
+  weight: ['500', '600', '700'],
+  variable: '--font-cormorant',
+});
 
 export const metadata: Metadata = {
-  title: 'Next Store - E-commerce',
-  description: 'A complete open-source e-commerce platform built with Next.js, Material UI, Supabase, and Stripe',
+  title: 'Remedy Nation — Store & Admin',
+  description: 'Remedy Nation e-commerce storefront and store management workspace',
 };
 
 export default function RootLayout({
@@ -17,10 +32,13 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="it">
-      <body className={inter.className}>
+    <html
+      lang="en"
+      className={`${plusJakartaSans.variable} ${jetbrainsMono.variable} ${cormorantGaramond.variable}`}
+      suppressHydrationWarning
+    >
+      <body className="font-sans antialiased">
         <ThemeRegistry>{children}</ThemeRegistry>
-        <Analytics />
       </body>
     </html>
   );

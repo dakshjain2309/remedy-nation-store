@@ -224,7 +224,7 @@ export default function Header() {
                     {user.role === 'admin' && (
                       <MenuItem
                         component={Link}
-                        href="/dashboard"
+                        href="/admin"
                         onClick={handleMenuClose}
                       >
                         Dashboard Admin

@@ -52,18 +52,26 @@ export default function HomepageSections({
     .sort((left, right) => left.section.order - right.section.order || left.index - right.index);
 
   const theme = document.theme_settings ?? DEFAULT_HOMEPAGE_THEME_SETTINGS;
+  const pickThemeColor = (value: string | undefined, oldDefaults: string[], fallback: string) =>
+    !value || oldDefaults.includes(value.toLowerCase()) ? fallback : value;
   const themeStyle = {
-    '--rn-primary-color': theme.primary_color,
-    '--rn-background-color': theme.background_color,
-    '--rn-text-color': theme.text_color,
-    '--rn-heading-font': theme.heading_font,
-    '--rn-body-font': theme.body_font,
+    '--rn-primary-color': pickThemeColor(theme.primary_color, ['#111827'], '#1c4532'),
+    '--rn-background-color': pickThemeColor(theme.background_color, ['#ffffff'], '#faf8f4'),
+    '--rn-text-color': pickThemeColor(theme.text_color, ['#111827', '#1f2937', '#374151'], '#1d211d'),
+    '--rn-heading-font':
+      !theme.heading_font || theme.heading_font === 'Inter'
+        ? 'var(--font-cormorant), Georgia, serif'
+        : theme.heading_font,
+    '--rn-body-font':
+      !theme.body_font || theme.body_font === 'Inter'
+        ? 'var(--font-plus-jakarta), system-ui, sans-serif'
+        : theme.body_font,
     '--rn-section-spacing': `${theme.section_spacing}px`,
     '--rn-container-width': `${theme.container_width}px`,
     '--rn-card-radius': `${theme.card_border_radius}px`,
     '--rn-button-radius': `${theme.border_radius}px`,
-    '--rn-button-color': theme.button_color,
-    '--rn-button-text-color': theme.button_text_color,
+    '--rn-button-color': pickThemeColor(theme.button_color, ['#111827'], '#1c4532'),
+    '--rn-button-text-color': pickThemeColor(theme.button_text_color, ['#ffffff'], '#faf8f4'),
   } as CSSProperties;
 
   const grouped: Array<{ group: string | null; sections: HomepageSection[] }> = [];
@@ -206,7 +214,6 @@ function Section({
               style={bannerStyle}
               href={section.button_href}
               label={section.button_text ?? section.heading ?? 'Homepage promotion'}
-              buttonText={section.button_text}
             />
           ) : (
             <ImagePlaceholder />
@@ -242,13 +249,13 @@ function Section({
   if (section.type === 'image_text') {
     const image = section.media_id ? media.get(section.media_id) : undefined;
     const tile = (
-      <section className={`grid overflow-hidden rounded-xl bg-gray-50 md:grid-cols-2 ${section.image_position === 'right' ? 'md:[&>img]:order-2' : ''}`}>
+      <section className={`grid overflow-hidden rounded-xl border border-[#e4dfd3] bg-[#f2ede3]/70 md:grid-cols-2 ${section.image_position === 'right' ? 'md:[&>img]:order-2' : ''}`}>
         {image ? (
           <Image src={image.url} alt={image.alt_text || ''} width={1200} height={900} unoptimized className="h-full min-h-56 w-full object-cover" />
         ) : <ImagePlaceholder />}
         <div className="flex flex-col justify-center p-6 sm:p-10">
-          {section.heading && <h2 className="text-2xl font-semibold">{section.heading}</h2>}
-          {section.description && <p className="mt-3 whitespace-pre-line text-sm leading-7">{section.description}</p>}
+          {section.heading && <h2 className="text-3xl font-semibold leading-tight">{section.heading}</h2>}
+          {section.description && <p className="mt-3 whitespace-pre-line text-sm leading-7 text-[#464b44]">{section.description}</p>}
           <ActionLabel label={section.button_text} />
         </div>
       </section>
@@ -259,7 +266,7 @@ function Section({
           <DestinationLink
             href={section.button_href}
             label={section.button_text ?? section.heading ?? 'Homepage feature'}
-            className="block rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gray-900"
+            className="block rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1c4532]"
           >
             {tile}
           </DestinationLink>
@@ -271,14 +278,14 @@ function Section({
   if (section.type === 'text') {
     return (
       <div className="mx-auto w-full max-w-6xl px-4">
-        <section className="mx-auto max-w-4xl rounded-2xl bg-gray-50 px-6 py-8 text-center sm:px-12 sm:py-12">
+        <section className="mx-auto max-w-4xl rounded-2xl border border-[#e4dfd3] bg-[#f2ede3]/65 px-6 py-8 text-center sm:px-12 sm:py-12">
           {section.heading && (
-            <h2 className="text-2xl font-semibold text-gray-900 sm:text-3xl">
+            <h2 className="text-3xl font-semibold text-[#1c4532] sm:text-4xl">
               {section.heading}
             </h2>
           )}
           {section.description && (
-            <p className="mx-auto mt-4 max-w-3xl whitespace-pre-line text-sm leading-7 text-gray-600 sm:text-base">
+            <p className="mx-auto mt-4 max-w-3xl whitespace-pre-line text-sm leading-7 text-[#464b44] sm:text-base">
               {section.description}
             </p>
           )}
@@ -291,24 +298,24 @@ function Section({
     return (
       <div className="mx-auto w-full max-w-6xl px-4">
         <section>
-          {section.heading && <h2 className="mb-4 text-xl font-semibold sm:text-2xl">{section.heading}</h2>}
-          {section.description && <p className="mb-4 whitespace-pre-line text-sm leading-6">{section.description}</p>}
+          {section.heading && <h2 className="mb-4 text-2xl font-semibold sm:text-3xl">{section.heading}</h2>}
+          {section.description && <p className="mb-4 whitespace-pre-line text-sm leading-6 text-[#595e56]">{section.description}</p>}
           {section.type === 'faq' ? (
             <div className="space-y-2">
               {section.items.map((item, index) => (
-                <details key={index} className="rounded-lg border border-gray-200 px-4 py-3">
-                  <summary className="cursor-pointer font-medium">{item.title}</summary>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-6">{item.body}</p>
+                <details key={index} className="rounded-lg border border-[#e4dfd3] bg-white/70 px-4 py-3">
+                  <summary className="cursor-pointer font-medium text-[#1d211d]">{item.title}</summary>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#464b44]">{item.body}</p>
                 </details>
               ))}
             </div>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {section.items.map((item, index) => (
-                <article key={index} className="rounded-xl border border-gray-100 bg-white p-5 shadow-sm">
-                  <h3 className="font-semibold">{item.title}</h3>
-                  <p className="mt-2 whitespace-pre-line text-sm leading-6">{item.body}</p>
-                  {item.author && <p className="mt-3 text-xs font-medium">{item.author}</p>}
+                <article key={index} className="rounded-xl border border-[#e4dfd3] bg-white/85 p-5 shadow-xs">
+                  <h3 className="text-lg font-semibold text-[#1c4532]">{item.title}</h3>
+                  <p className="mt-2 whitespace-pre-line text-sm leading-6 text-[#464b44]">{item.body}</p>
+                  {item.author && <p className="mt-3 text-xs font-medium text-[#b08941]">{item.author}</p>}
                 </article>
               ))}
             </div>
@@ -330,20 +337,20 @@ function Section({
     return (
       <div className="mx-auto w-full max-w-6xl px-4">
         <section>
-          {section.heading && <h2 className="mb-4 text-xl font-semibold sm:text-2xl">{section.heading}</h2>}
-          {section.description && <p className="mb-4 text-sm leading-6">{section.description}</p>}
+          {section.heading && <h2 className="mb-4 text-2xl font-semibold sm:text-3xl">{section.heading}</h2>}
+          {section.description && <p className="mb-4 text-sm leading-6 text-[#595e56]">{section.description}</p>}
           <div className={themeStyles.customGrid} style={columnsStyle}>
             {selected.map((category) => (
               <Link
                 key={category.id}
                 href={`/products?category=${encodeURIComponent(category.slug)}`}
                 aria-label={`Shop ${category.name}`}
-                className="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm transition-shadow hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
+                className="overflow-hidden rounded-xl border border-[#e4dfd3] bg-white/90 shadow-xs transition-all hover:border-[#b08941]/70 hover:shadow-md focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1c4532]"
               >
                 {category.image_url ? (
                   <Image src={category.image_url} alt="" width={500} height={320} unoptimized className="aspect-[3/2] w-full object-cover" />
-                ) : <div className="aspect-[3/2] bg-gray-100" />}
-                <h3 className="p-3 text-sm font-medium">{category.name}</h3>
+                ) : <div className="aspect-[3/2] bg-[#f2ede3]" />}
+                <h3 className="p-3 text-base font-semibold text-[#1c4532]">{category.name}</h3>
               </Link>
             ))}
           </div>
@@ -362,12 +369,12 @@ function Section({
     <div className="mx-auto w-full max-w-6xl px-4">
       <section>
         {section.heading && (
-          <h2 className="mb-4 text-xl font-semibold text-gray-900 sm:text-2xl">
+          <h2 className="mb-4 text-2xl font-semibold text-[#1c4532] sm:text-3xl">
             {section.heading}
           </h2>
         )}
         {section.description && (
-          <p className="mb-4 whitespace-pre-line text-sm leading-6 text-gray-600">
+          <p className="mb-4 whitespace-pre-line text-sm leading-6 text-[#595e56]">
             {section.description}
           </p>
         )}
@@ -380,7 +387,7 @@ function Section({
             showPrices={section.show_prices ?? true}
           />
         ) : (
-          <p className="rounded-xl border border-dashed border-gray-300 px-4 py-8 text-center text-sm text-gray-500">
+          <p className="rounded-xl border border-dashed border-[#d9cfb8] px-4 py-8 text-center text-sm text-[#595e56]">
             No active products are available in this featured section.
           </p>
         )}
@@ -397,7 +404,6 @@ function BannerImage({
   style,
   href,
   label,
-  buttonText,
 }: {
   desktopImage: CmsSectionMedia;
   mobileImage: CmsSectionMedia;
@@ -406,7 +412,6 @@ function BannerImage({
   style: CSSProperties;
   href?: string | null;
   label: string;
-  buttonText?: string | null;
 }) {
   const picture = (
     <picture
@@ -425,21 +430,12 @@ function BannerImage({
     </picture>
   );
 
-  const banner = (
-    <div className="relative">
-      {picture}
-      {buttonText && (
-        <span className="absolute bottom-4 right-4 inline-flex min-h-11 items-center rounded-lg bg-white px-5 py-2.5 text-sm font-semibold text-gray-900 shadow-sm">
-          {buttonText}
-        </span>
-      )}
-    </div>
-  );
+  const banner = <div className="relative">{picture}</div>;
   return href ? (
     <DestinationLink
       href={href}
       label={label}
-      className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gray-900"
+      className="block cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-gray-900"
     >
       {banner}
     </DestinationLink>
@@ -495,15 +491,15 @@ export function ProductGrid({
                 <ImagePlaceholder />
               )}
             </div>
-            <h3 className="truncate text-sm font-medium text-gray-900 group-hover:text-gray-600">
+            <h3 className="truncate text-sm font-medium text-[#1d211d] group-hover:text-[#1c4532]">
               {product.name}
             </h3>
             {showPrices && <div className="mt-1 flex flex-wrap items-center gap-2">
-              <span className="text-sm font-semibold text-gray-900">
+              <span className="font-mono-num text-sm font-semibold text-[#1c4532]">
                 {formatPrice(product.price)}
               </span>
               {product.compare_at_price !== null && (
-                <span className="text-xs text-gray-400 line-through">
+                <span className="font-mono-num text-xs text-[#7c7f77] line-through">
                   {formatPrice(product.compare_at_price)}
                 </span>
               )}
@@ -563,7 +559,7 @@ function DestinationLink({
 
 function ImagePlaceholder() {
   return (
-    <div className="flex h-full min-h-40 w-full items-center justify-center bg-gradient-to-br from-gray-100 to-gray-200 text-sm text-gray-400">
+    <div className="flex h-full min-h-40 w-full items-center justify-center bg-gradient-to-br from-[#f2ede3] to-[#e4dfd3] text-sm text-[#7c7f77]">
       Image unavailable
     </div>
   );

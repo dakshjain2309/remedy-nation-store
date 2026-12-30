@@ -1,11 +1,14 @@
 import ExcelJS from 'exceljs';
 
-export const MAX_PRODUCT_IMPORT_ROWS = 500;
+export const MAX_PRODUCT_IMPORT_ROWS = 5000;
+export const PRODUCT_IMPORT_BATCH_SIZE = 500;
 export const PRODUCT_WORKSHEET_NAME = 'Products';
 export const PRODUCT_IMPORT_COLUMNS = [
   'Product ID',
   'Name',
   'SKU',
+  'HSN code',
+  'Tax rate (%)',
   'Slug',
   'Description',
   'Price',
@@ -22,6 +25,7 @@ export const PRODUCT_IMPORT_COLUMNS = [
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const HSN_PATTERN = /^\d{2,10}$/;
 const PRICE_PATTERN = /^\d+(?:\.\d{1,2})?$/;
 const MAX_PRICE = 99999999.99;
 const MAX_IMAGES = 10;
@@ -50,6 +54,8 @@ export type ExistingVariant = {
 export type ProductImportFields = {
   name?: string;
   sku?: string | null;
+  hsn_code?: string | null;
+  tax_rate?: number | null;
   slug?: string;
   description?: string | null;
   price?: number;
@@ -105,6 +111,8 @@ export type ExportProduct = {
   id: string;
   name: string;
   sku: string | null;
+  hsn_code?: string | null;
+  tax_rate?: number | null;
   slug: string;
   description: string | null;
   price: number;
@@ -143,6 +151,8 @@ export async function createProductWorkbook(
       'Product ID': product.id,
       Name: product.name,
       SKU: product.sku ?? '',
+      'HSN code': product.hsn_code ?? '',
+      'Tax rate (%)': product.tax_rate ?? '',
       Slug: product.slug,
       Description: product.description ?? '',
       Price: product.price,
@@ -169,7 +179,8 @@ export async function createProductWorkbook(
     ['Variants JSON contains variant objects with name, sku, price, stock_quantity, attributes, and is_active.'],
     ['Variant rows are upserted; omitted variants are preserved. Set is_active to false to disable a variant.'],
     ['Product ID or SKU identifies an existing product. Duplicate or conflicting matches are rejected.'],
-    ['GST/tax columns are not included because the product schema has no product-level tax fields.'],
+    ['HSN code accepts optional 2 to 10 digit Indian HSN/SAC codes (stored in ERP product metadata).'],
+    ['Tax rate (%) accepts optional GST rates from 0 to 100 (e.g. 0, 5, 12, 18, 28) used automatically in GST invoicing.'],
   ]);
   instructions.getRow(1).font = { bold: true, size: 14 };
   instructions.getColumn(1).width = 110;
@@ -194,8 +205,12 @@ export async function parseProductWorkbook(
   if (!sheet) {
     throw new ProductWorkbookValidationError(`The workbook must contain a "${PRODUCT_WORKSHEET_NAME}" sheet.`);
   }
-  if (sheet.rowCount > MAX_PRODUCT_IMPORT_ROWS + 1) {
-    throw new ProductWorkbookValidationError(`The workbook cannot contain more than ${MAX_PRODUCT_IMPORT_ROWS} product rows.`);
+  // ExcelJS counts trailing empty styled rows in sheet.rowCount; enforce exact
+  // product row limit below after skipping blank rows. Guard runaway files only.
+  if (sheet.rowCount > 25000) {
+    throw new ProductWorkbookValidationError(
+      'The workbook has too many rows. Please remove blank trailing rows and keep up to 5,000 product rows.'
+    );
   }
 
   let headers: Array<[string, number]>;
@@ -297,7 +312,9 @@ export async function parseProductWorkbook(
   }
 
   if (totalRows > MAX_PRODUCT_IMPORT_ROWS) {
-    throw new Error(`The workbook cannot contain more than ${MAX_PRODUCT_IMPORT_ROWS} product rows.`);
+    throw new ProductWorkbookValidationError(
+      `The workbook cannot contain more than ${MAX_PRODUCT_IMPORT_ROWS} product rows.`
+    );
   }
   const newProducts = rows.filter((row) => row.action === 'create').length;
   const updatedProducts = rows.filter((row) => row.action === 'update').length;
@@ -431,8 +448,12 @@ function readFields({
   const sku = readText(values.get('SKU'), 'SKU', errors, { allowBlank: true, maxLength: 200 });
   const slug = readText(values.get('Slug'), 'Slug', errors, { allowBlank: true, maxLength: 200 });
   const description = readText(values.get('Description'), 'Description', errors, { allowBlank: true, maxLength: 10000 });
+  const hsnCode = readHsnCode(values.get('HSN code'), errors);
+  const taxRate = readTaxRate(values.get('Tax rate (%)'), errors);
   if (name) fields.name = name;
   if (sku) fields.sku = sku;
+  if (hsnCode) fields.hsn_code = hsnCode;
+  if (taxRate !== undefined) fields.tax_rate = taxRate;
   if (slug) {
     if (!SLUG_PATTERN.test(slug)) errors.push('Slug must use lowercase letters, numbers, and hyphens.');
     else fields.slug = slug;
@@ -538,6 +559,49 @@ function parsePrice(value: unknown, label: string, errors: string[]) {
     return undefined;
   }
   return amount;
+}
+
+function readHsnCode(value: unknown, errors: string[]) {
+  if (isBlank(value)) return '';
+  let text = '';
+  if (typeof value === 'string') {
+    text = value.trim();
+  } else if (typeof value === 'number' && Number.isInteger(value) && value >= 0) {
+    text = String(value);
+  } else {
+    errors.push('HSN code must be 2 to 10 digits.');
+    return '';
+  }
+  if (!text) return '';
+  if (!HSN_PATTERN.test(text)) {
+    errors.push('HSN code must be 2 to 10 digits.');
+    return '';
+  }
+  return text;
+}
+
+function readTaxRate(value: unknown, errors: string[]): number | undefined {
+  if (isBlank(value)) return undefined;
+  let text = '';
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    text = String(value);
+  } else if (typeof value === 'string') {
+    text = value.trim().replace(/%$/, '').trim();
+  } else {
+    errors.push('Tax rate (%) must be a number between 0 and 100.');
+    return undefined;
+  }
+  if (!text) return undefined;
+  if (!/^\d+(?:\.\d{1,2})?$/.test(text)) {
+    errors.push('Tax rate (%) must be a number between 0 and 100.');
+    return undefined;
+  }
+  const rate = Number(text);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+    errors.push('Tax rate (%) must be a number between 0 and 100.');
+    return undefined;
+  }
+  return rate;
 }
 
 function parseStock(value: unknown, label: string, errors: string[]) {

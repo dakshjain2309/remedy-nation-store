@@ -4,6 +4,11 @@ import { createClient } from '@/lib/supabase/server';
 import { formatPrice } from '@/lib/utils';
 import type { OrderStatus } from '@/types';
 import OrderArchiveSelection from './OrderArchiveSelection';
+import OrderInvoiceBadge from '@/components/admin/OrderInvoiceBadge';
+import OrderQuickActions from '@/components/admin/OrderQuickActions';
+import OrderNumberSettingsPanel from '@/components/admin/OrderNumberSettingsPanel';
+import { extractPaymentOptionLabel } from '@/lib/erp/live-orders';
+import type { OrderNumberFormatConfig } from './actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -44,9 +49,27 @@ type OrderRow = {
   archived_at: string | null;
 };
 
-type AddressSummary = { id: string; full_name: string; phone: string | null };
+type AddressSummary = {
+  id: string;
+  full_name: string;
+  phone: string | null;
+  address_line1: string;
+  address_line2: string | null;
+  city: string;
+  state: string;
+  postal_code: string;
+  country: string;
+};
 type ProfileSummary = { id: string; full_name: string | null; email: string; phone: string | null };
 type IdRow = { id: string };
+
+const DEFAULT_ORDER_NUMBER_CONFIG: OrderNumberFormatConfig = {
+  prefix: 'RN',
+  separator: '-',
+  include_year: true,
+  padding: 4,
+  next_sequence: 1,
+};
 
 export default async function AdminOrdersPage({
   searchParams,
@@ -150,6 +173,20 @@ export default async function AdminOrdersPage({
   const selectedColumns =
     'id, order_number, status, payment_status, payment_method, total, created_at, shipping_address_id, user_id, notes, archived_at';
 
+  const { data: formatSetting } = await supabase
+    .from('store_settings')
+    .select('value')
+    .eq('key', 'order_number_format')
+    .maybeSingle();
+  const rawFormat = formatSetting?.value as Partial<OrderNumberFormatConfig> | null;
+  const orderNumberConfig: OrderNumberFormatConfig = {
+    prefix: typeof rawFormat?.prefix === 'string' ? rawFormat.prefix : DEFAULT_ORDER_NUMBER_CONFIG.prefix,
+    separator: typeof rawFormat?.separator === 'string' ? rawFormat.separator : DEFAULT_ORDER_NUMBER_CONFIG.separator,
+    include_year: typeof rawFormat?.include_year === 'boolean' ? rawFormat.include_year : DEFAULT_ORDER_NUMBER_CONFIG.include_year,
+    padding: typeof rawFormat?.padding === 'number' ? rawFormat.padding : DEFAULT_ORDER_NUMBER_CONFIG.padding,
+    next_sequence: typeof rawFormat?.next_sequence === 'number' ? rawFormat.next_sequence : DEFAULT_ORDER_NUMBER_CONFIG.next_sequence,
+  };
+
   if (matchingOrderIds?.length === 0) {
     return (
       <OrdersPageContent
@@ -158,6 +195,7 @@ export default async function AdminOrdersPage({
         page={1}
         pageCount={1}
         filters={filters}
+        orderNumberConfig={orderNumberConfig}
       />
     );
   }
@@ -210,7 +248,10 @@ export default async function AdminOrdersPage({
   ))];
   const [addressesResult, profilesResult] = await Promise.all([
     addressIds.length
-      ? supabase.from('addresses').select('id, full_name, phone').in('id', addressIds)
+      ? supabase
+          .from('addresses')
+          .select('id, full_name, phone, address_line1, address_line2, city, state, postal_code, country')
+          .in('id', addressIds)
       : Promise.resolve({ data: [], error: null }),
     userIds.length
       ? supabase.from('profiles').select('id, full_name, email, phone').in('id', userIds)
@@ -227,18 +268,28 @@ export default async function AdminOrdersPage({
   const profiles = new Map(
     ((profilesResult.data ?? []) as ProfileSummary[]).map((profile) => [profile.id, profile])
   );
-  const listOrders = orders.map((order) => ({
-    ...order,
-    customerName:
-      (order.shipping_address_id && addresses.get(order.shipping_address_id)?.full_name) ||
-      (order.user_id && profiles.get(order.user_id)?.full_name) ||
-      'Customer',
-    customerEmail: (order.user_id && profiles.get(order.user_id)?.email) || '',
-    customerPhone:
-      (order.shipping_address_id && addresses.get(order.shipping_address_id)?.phone) ||
-      (order.user_id && profiles.get(order.user_id)?.phone) ||
-      '',
-  }));
+  const listOrders = orders.map((order) => {
+    const addr = order.shipping_address_id ? addresses.get(order.shipping_address_id) : undefined;
+    return {
+      ...order,
+      customerName:
+        addr?.full_name ||
+        (order.user_id && profiles.get(order.user_id)?.full_name) ||
+        'Customer',
+      customerEmail: (order.user_id && profiles.get(order.user_id)?.email) || '',
+      customerPhone:
+        addr?.phone ||
+        (order.user_id && profiles.get(order.user_id)?.phone) ||
+        '',
+      addressLine1: addr?.address_line1 || 'Address not provided',
+      addressLine2: addr?.address_line2 || null,
+      city: addr?.city || '',
+      state: addr?.state || '',
+      postalCode: addr?.postal_code || '',
+      country: addr?.country || 'India',
+      paymentOptionLabel: extractPaymentOptionLabel(order.notes, order.payment_method),
+    };
+  });
 
   return (
     <OrdersPageContent
@@ -247,6 +298,7 @@ export default async function AdminOrdersPage({
       page={safePage}
       pageCount={pageCount}
       filters={filters}
+      orderNumberConfig={orderNumberConfig}
     />
   );
 }
@@ -257,8 +309,22 @@ function OrdersPageContent({
   page,
   pageCount,
   filters,
+  orderNumberConfig,
 }: {
-  orders: Array<OrderRow & { customerName?: string; customerEmail?: string; customerPhone?: string }>;
+  orders: Array<
+    OrderRow & {
+      customerName?: string;
+      customerEmail?: string;
+      customerPhone?: string;
+      addressLine1?: string;
+      addressLine2?: string | null;
+      city?: string;
+      state?: string;
+      postalCode?: string;
+      country?: string;
+      paymentOptionLabel?: string;
+    }
+  >;
   total: number;
   page: number;
   pageCount: number;
@@ -271,35 +337,50 @@ function OrdersPageContent({
     sort: (typeof ORDER_SORTS)[number];
     archived: string;
   };
+  orderNumberConfig: OrderNumberFormatConfig;
 }) {
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link href="/admin" className="text-sm text-gray-600 hover:underline">
-        ← Back to Dashboard
-      </Link>
-      <div className="mt-5">
-        <h1 className="text-2xl font-semibold text-gray-900">Order Management</h1>
-        <p className="mt-1 text-sm text-gray-600">{total} {total === 1 ? 'order' : 'orders'}</p>
+    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e0] pb-6 dark:border-[#2a2f2c]">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">
+            Order Management
+          </h1>
+          <p className="mt-1.5 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+            <span className="font-mono-num">{total}</span> {total === 1 ? 'order' : 'orders'}
+          </p>
+        </div>
+        <Link
+          href="/admin"
+          className="text-[13px] font-medium text-[#5c615a] hover:text-[#171916] dark:text-[#9aa097] dark:hover:text-[#f1f2ee]"
+        >
+          Back to overview
+        </Link>
       </div>
 
-      <form method="get" className="mt-5 grid gap-3 rounded-xl border border-gray-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-4">
-        <label className="min-w-56 flex-1 text-sm font-medium text-gray-700">
-          Search orders or customers
+      <OrderNumberSettingsPanel initialConfig={orderNumberConfig} />
+
+      <form
+        method="get"
+        className="mt-6 grid gap-3 rounded-xl border border-[#e5e5e0] bg-white p-4 dark:border-[#2a2f2c] dark:bg-[#181b19] sm:grid-cols-2 lg:grid-cols-4"
+      >
+        <label className="min-w-0 text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
+          Search
           <input
             type="search"
             name="q"
             defaultValue={filters.query}
             maxLength={100}
-            placeholder="Order number, name, email, or phone"
-            className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal"
+            placeholder="Order #, name, or phone"
+            className="mt-1 min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
           />
         </label>
-        <label className="min-w-40 text-sm font-medium text-gray-700">
+        <label className="text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
           Order status
           <select
             name="status"
             defaultValue={filters.status}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
+            className="mt-1 block min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
           >
             <option value="">All statuses</option>
             {ORDER_STATUSES.map((value) => (
@@ -307,65 +388,21 @@ function OrdersPageContent({
             ))}
           </select>
         </label>
-        <label className="text-sm font-medium text-gray-700">
-          Payment status
-          <select
-            name="payment"
-            defaultValue={filters.payment}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
-          >
-            <option value="">All payment statuses</option>
-            {PAYMENT_STATUSES.map((value) => (
-              <option key={value} value={value}>{formatStatus(value)}</option>
-            ))}
-          </select>
-        </label>
-        <label className="text-sm font-medium text-gray-700">
-          From date
-          <input
-            type="date"
-            name="from"
-            defaultValue={filters.from}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
-          />
-        </label>
-        <label className="text-sm font-medium text-gray-700">
-          To date
-          <input
-            type="date"
-            name="to"
-            defaultValue={filters.to}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
-          />
-        </label>
-        <label className="text-sm font-medium text-gray-700">
-          Sort by
-          <select
-            name="sort"
-            defaultValue={filters.sort}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
-          >
-            <option value="newest">Newest first</option>
-            <option value="oldest">Oldest first</option>
-            <option value="amount_desc">Highest amount</option>
-            <option value="amount_asc">Lowest amount</option>
-          </select>
-        </label>
-        <label className="text-sm font-medium text-gray-700">
-          Archive visibility
+        <label className="text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
+          View
           <select
             name="archived"
             defaultValue={filters.archived}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 text-sm"
+            className="mt-1 block min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
           >
             <option value="active">Active orders</option>
-            <option value="archived">Archived orders</option>
+            <option value="archived">Archived cancelled</option>
             <option value="all">All orders</option>
           </select>
         </label>
         <button
           type="submit"
-          className="min-h-11 self-end rounded-lg bg-gray-900 px-5 py-2 text-sm font-semibold text-white hover:bg-gray-700"
+          className="min-h-10 self-end rounded-lg bg-[#1c4532] px-5 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] dark:bg-[#3d7a5c] cursor-pointer"
         >
           Apply filters
         </button>
@@ -384,73 +421,83 @@ function OrdersPageContent({
       )}
 
       {orders.length === 0 ? (
-        <div className="mt-6 rounded-xl border border-dashed border-gray-300 bg-white p-10 text-center text-sm text-gray-600">
+        <div className="mt-6 rounded-xl border border-dashed border-[#e5e5e0] bg-white p-12 text-center text-[14px] text-[#5c615a] dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#9aa097]">
           No orders found.
         </div>
       ) : (
-        <>
-          <div className="mt-6 space-y-3 md:hidden">
-            {orders.map((order) => (
-              <article key={order.id} className="rounded-xl border border-gray-200 bg-white p-4">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <Link href={`/admin/orders/${order.id}`} className="font-semibold text-blue-700 hover:underline">
-                      {order.order_number}
-                    </Link>
-                    <p className="mt-1 text-sm text-gray-700">{order.customerName}</p>
-                    <p className="mt-1 text-xs text-gray-500">{formatDate(order.created_at)}</p>
-                    {order.archived_at && <p className="mt-1 text-xs font-medium text-amber-800">Archived</p>}
-                  </div>
-                  <span className="font-semibold text-gray-900">{formatPrice(Number(order.total))}</span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2 border-t border-gray-100 pt-3">
-                  <StatusBadge status={order.status} />
-                  <PaymentBadge status={order.payment_status} />
-                  <span className="rounded-full bg-gray-100 px-2.5 py-1 text-xs text-gray-700">
-                    {formatStatus(order.payment_method)}
-                  </span>
-                </div>
-              </article>
-            ))}
-          </div>
-          <div className="mt-6 hidden overflow-x-auto rounded-xl border border-gray-200 bg-white md:block">
-            <table className="w-full min-w-[900px] border-collapse text-left">
-              <thead>
-                <tr className="border-b border-gray-200 text-xs uppercase tracking-wide text-gray-500">
-                  {['Order', 'Customer', 'Date', 'Total', 'Payment', 'Payment status', 'Order status'].map((heading) => (
-                    <th key={heading} className="px-4 py-3 font-medium">{heading}</th>
-                  ))}
+        <div className="mt-6 overflow-x-auto rounded-xl border border-[#e5e5e0] bg-white dark:border-[#2a2f2c] dark:bg-[#181b19]">
+          <table className="w-full min-w-[700px] border-collapse text-left">
+            <thead>
+              <tr className="border-b border-[#e5e5e0] text-[12px] font-medium text-[#5c615a] dark:border-[#2a2f2c] dark:text-[#9aa097]">
+                <th className="px-6 py-3">Order</th>
+                <th className="px-6 py-3">Customer</th>
+                <th className="px-6 py-3">Date</th>
+                <th className="px-6 py-3">Status</th>
+                <th className="px-6 py-3">Payment</th>
+                <th className="px-6 py-3">GST Invoice</th>
+                <th className="px-6 py-3 text-right">Total</th>
+                <th className="px-6 py-3 text-right">Action</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#e5e5e0] text-[14px] dark:divide-[#2a2f2c]">
+              {orders.map((order) => (
+                <tr
+                  key={order.id}
+                  className="h-13 transition-colors hover:bg-[#f6f6f4] dark:hover:bg-[#212522]"
+                >
+                  <td className="px-6 py-3 font-mono-num text-[13px] font-semibold text-[#171916] dark:text-[#f1f2ee]">
+                    {order.order_number}
+                    {order.archived_at && (
+                      <span className="ml-2 text-[11px] font-medium text-[#b45309] dark:text-[#f59e0b]">
+                        Archived
+                      </span>
+                    )}
+                  </td>
+                  <td className="px-6 py-3 font-medium text-[#171916] dark:text-[#f1f2ee]">
+                    {order.customerName}
+                  </td>
+                  <td className="px-6 py-3 font-mono-num text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+                    {formatDate(order.created_at)}
+                  </td>
+                  <td className="px-6 py-3"><StatusText status={order.status} /></td>
+                  <td className="px-6 py-3"><PaymentText status={order.payment_status} /></td>
+                  <td className="px-6 py-3"><OrderInvoiceBadge orderId={order.id} /></td>
+                  <td className="px-6 py-3 text-right font-mono-num text-[13px] font-semibold text-[#171916] dark:text-[#f1f2ee]">
+                    {formatPrice(Number(order.total))}
+                  </td>
+                  <td className="px-6 py-3 text-right">
+                    <OrderQuickActions
+                      orderId={order.id}
+                      status={order.status}
+                      archived={Boolean(order.archived_at)}
+                      labelData={{
+                        order_number: order.order_number,
+                        created_at: order.created_at,
+                        payment_option_label: order.paymentOptionLabel || order.payment_method.toUpperCase(),
+                        payment_status: order.payment_status,
+                        total: Number(order.total || 0),
+                        customer_name: order.customerName || 'Customer',
+                        customer_phone: order.customerPhone || '',
+                        address_line1: order.addressLine1 || 'Address not provided',
+                        address_line2: order.addressLine2,
+                        city: order.city || '',
+                        state: order.state || '',
+                        postal_code: order.postalCode || '',
+                        country: order.country || 'India',
+                      }}
+                    />
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {orders.map((order) => (
-                  <tr key={order.id} className="border-b border-gray-100 last:border-0">
-                    <td className="px-4 py-3">
-                      <Link href={`/admin/orders/${order.id}`} className="font-medium text-blue-700 hover:underline">
-                        {order.order_number}
-                      </Link>
-                      {order.archived_at && <span className="ml-2 rounded-full bg-amber-50 px-2 py-1 text-xs text-amber-800">Archived</span>}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-700">
-                      <span className="block">{order.customerName}</span>
-                      {order.customerEmail && <span className="block text-xs text-gray-500">{order.customerEmail}</span>}
-                      {order.customerPhone && <span className="block text-xs text-gray-500">{order.customerPhone}</span>}
-                    </td>
-                    <td className="px-4 py-3 text-sm text-gray-600">{formatDate(order.created_at)}</td>
-                    <td className="px-4 py-3 text-sm font-medium text-gray-900">{formatPrice(Number(order.total))}</td>
-                    <td className="px-4 py-3 text-sm text-gray-700">{formatStatus(order.payment_method)}</td>
-                    <td className="px-4 py-3"><PaymentBadge status={order.payment_status} /></td>
-                    <td className="px-4 py-3"><StatusBadge status={order.status} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
 
       <nav aria-label="Order pages" className="mt-5 flex items-center justify-between gap-4">
-        <span className="text-sm text-gray-600">Page {page} of {pageCount}</span>
+        <span className="font-mono-num text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+          Page {page} of {pageCount}
+        </span>
         <div className="flex gap-2">
           <PageLink page={page - 1} disabled={page <= 1} filters={filters}>
             Previous
@@ -494,41 +541,44 @@ function PageLink({
   params.set('page', String(page));
 
   return disabled ? (
-    <span aria-disabled="true" className="rounded-lg border border-gray-200 px-4 py-2 text-sm text-gray-400">
+    <span aria-disabled="true" className="rounded-lg border border-[#e5e5e0] px-4 py-2 text-[13px] text-[#9aa097] dark:border-[#2a2f2c]">
       {children}
     </span>
   ) : (
-    <Link href={`/admin/orders?${params.toString()}`} className="rounded-lg border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50">
+    <Link
+      href={`/admin/orders?${params.toString()}`}
+      className="rounded-lg border border-[#e5e5e0] bg-white px-4 py-2 text-[13px] font-medium text-[#171916] hover:bg-[#efefeb] dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee] dark:hover:bg-[#212522]"
+    >
       {children}
     </Link>
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusText({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    pending: 'bg-amber-50 text-amber-700',
-    processing: 'bg-blue-50 text-blue-700',
-    shipped: 'bg-indigo-50 text-indigo-700',
-    delivered: 'bg-green-50 text-green-700',
-    cancelled: 'bg-red-50 text-red-700',
-    refunded: 'bg-gray-100 text-gray-700',
+    pending: 'text-[#b45309] dark:text-[#f59e0b]',
+    processing: 'text-[#171916] dark:text-[#f1f2ee]',
+    shipped: 'text-[#1c4532] dark:text-[#7bc49f]',
+    delivered: 'text-[#15803d] dark:text-[#4ade80]',
+    cancelled: 'text-[#b91c1c] dark:text-[#f87171]',
+    refunded: 'text-[#5c615a] dark:text-[#9aa097]',
   };
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+    <span className={`text-[13px] font-medium ${styles[status] || 'text-[#5c615a]'}`}>
       {formatStatus(status)}
     </span>
   );
 }
 
-function PaymentBadge({ status }: { status: string }) {
+function PaymentText({ status }: { status: string }) {
   const styles: Record<string, string> = {
-    pending: 'bg-amber-50 text-amber-700',
-    paid: 'bg-green-50 text-green-700',
-    failed: 'bg-red-50 text-red-700',
-    refunded: 'bg-gray-100 text-gray-700',
+    pending: 'text-[#b45309] dark:text-[#f59e0b]',
+    paid: 'text-[#15803d] dark:text-[#4ade80]',
+    failed: 'text-[#b91c1c] dark:text-[#f87171]',
+    refunded: 'text-[#5c615a] dark:text-[#9aa097]',
   };
   return (
-    <span className={`rounded-full px-2.5 py-1 text-xs ${styles[status] || 'bg-gray-100 text-gray-700'}`}>
+    <span className={`text-[13px] font-medium ${styles[status] || 'text-[#5c615a]'}`}>
       {formatStatus(status)}
     </span>
   );
@@ -560,10 +610,12 @@ function validDateParam(value: string) {
 function LoadError({ message }: { message: string }) {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link href="/admin" className="text-sm text-gray-600 hover:underline">
+      <Link href="/admin" className="text-[13px] font-medium text-[#5c615a] hover:underline">
         ← Back to Dashboard
       </Link>
-      <p role="alert" className="mt-5 rounded-lg bg-red-50 p-4 text-sm text-red-700">{message}</p>
+      <p role="alert" className="mt-5 rounded-lg border border-[#b91c1c]/25 bg-[#fef2f2] p-4 text-[13px] text-[#b91c1c]">
+        {message}
+      </p>
     </main>
   );
 }

@@ -9,11 +9,13 @@ type ImportResult = {
   created: number;
   updated: number;
   failedRows: number;
+  warning?: string;
 };
 
 export default function BulkProductManager() {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<ImportResult | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,7 @@ export default function BulkProductManager() {
     setBusy(true);
     setError('');
     setResult(null);
+    setConfirming(false);
     try {
       const body = new FormData();
       body.set('mode', mode);
@@ -46,6 +49,7 @@ export default function BulkProductManager() {
         created?: number;
         updated?: number;
         failedRows?: number;
+        warning?: string;
       } = await response.json();
 
       if (!response.ok) {
@@ -71,6 +75,7 @@ export default function BulkProductManager() {
           created: data.created ?? 0,
           updated: data.updated ?? 0,
           failedRows: data.failedRows ?? 0,
+          warning: data.warning,
         });
         setPreview(null);
       }
@@ -83,40 +88,44 @@ export default function BulkProductManager() {
 
   return (
     <div className="mt-6 grid gap-6 lg:grid-cols-2">
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-gray-900">Download Excel files</h2>
-        <p className="mt-2 text-sm text-gray-600">
-          The template includes the supported product fields. Export keeps existing images and variants in the workbook.
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
+        <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">
+          Download Excel files
+        </h2>
+        <p className="mt-2 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+          The template includes supported product fields including HSN code and GST tax rate (%). Export keeps existing images, variants, HSN codes, and tax rates in the workbook for bulk editing.
         </p>
         <div className="mt-4 flex flex-wrap gap-3">
           <button
             type="button"
-            onClick={() => window.open('/api/admin/products/bulk?download=template', '_self')}
-            className="inline-flex min-h-11 items-center rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-800 hover:bg-gray-50"
+            onClick={() => window.location.assign('/api/admin/products/bulk?download=template')}
+            className="inline-flex min-h-10 items-center rounded-lg border border-[#e5e5e0] bg-white px-4 py-2 text-[13px] font-medium text-[#171916] hover:bg-[#efefeb] dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee] dark:hover:bg-[#212522] cursor-pointer"
           >
             Download .xlsx template
           </button>
         </div>
 
-        <div className="mt-6 border-t border-gray-100 pt-5">
-          <h3 className="font-medium text-gray-900">Export products</h3>
+        <div className="mt-6 border-t border-[#e5e5e0] pt-5 dark:border-[#2a2f2c]">
+          <h3 className="text-[14px] font-semibold text-[#171916] dark:text-[#f1f2ee]">
+            Export products
+          </h3>
           <div className="mt-3 grid gap-3 sm:grid-cols-[1fr_auto]">
-            <label className="text-sm font-medium text-gray-700">
+            <label className="text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
               Filter by name, SKU, or slug
               <input
                 type="search"
                 value={search}
                 maxLength={100}
                 onChange={(event) => setSearch(event.currentTarget.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 px-3 font-normal"
+                className="mt-1 min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
               />
             </label>
-            <label className="text-sm font-medium text-gray-700">
-              Product status
+            <label className="text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
+              Status
               <select
                 value={status}
                 onChange={(event) => setStatus(event.currentTarget.value)}
-                className="mt-1 min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3"
+                className="mt-1 min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
               >
                 <option value="all">All products</option>
                 <option value="active">Active</option>
@@ -126,21 +135,22 @@ export default function BulkProductManager() {
           </div>
           <button
             type="button"
-            onClick={() => window.open(`/api/admin/products/bulk?${exportParams.toString()}`, '_self')}
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700"
+            onClick={() => window.location.assign(`/api/admin/products/bulk?${exportParams.toString()}`)}
+            className="mt-4 inline-flex min-h-10 items-center rounded-lg bg-[#1c4532] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] dark:bg-[#3d7a5c] cursor-pointer"
           >
             Export filtered products
           </button>
         </div>
       </section>
 
-      <section className="rounded-xl border border-gray-200 bg-white p-5">
-        <h2 className="text-lg font-semibold text-gray-900">Import products</h2>
-        <p className="mt-2 text-sm text-gray-600">
-          Upload an .xlsx workbook up to 5 MB. Blank cells on matching products preserve existing values.
-          Invalid or conflicting rows block the complete import.
+      <section className="rounded-xl border border-[#e5e5e0] bg-white p-6 dark:border-[#2a2f2c] dark:bg-[#181b19]">
+        <h2 className="text-[16px] font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">
+          Import products
+        </h2>
+        <p className="mt-2 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
+          Upload an .xlsx workbook up to 5 MB. Blank cells on matching products preserve existing values. Invalid or conflicting rows block the import.
         </p>
-        <label className="mt-4 block text-sm font-medium text-gray-700">
+        <label className="mt-4 block text-[13px] font-medium text-[#171916] dark:text-[#f1f2ee]">
           Product workbook
           <input
             type="file"
@@ -148,43 +158,59 @@ export default function BulkProductManager() {
             onChange={(event) => {
               setFile(event.currentTarget.files?.[0] ?? null);
               setPreview(null);
+              setConfirming(false);
               setResult(null);
               setError('');
             }}
-            className="mt-1 block min-h-11 w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm"
+            className="mt-1 block min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 py-2 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
           />
         </label>
         <button
           type="button"
           disabled={busy || !file}
           onClick={() => void submitWorkbook('preview')}
-          className="mt-4 min-h-11 rounded-lg bg-gray-900 px-4 py-2 text-sm font-semibold text-white hover:bg-gray-700 disabled:cursor-not-allowed disabled:opacity-50"
+          className="mt-4 min-h-10 rounded-lg bg-[#1c4532] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#3d7a5c] cursor-pointer"
         >
           {busy ? 'Validating…' : 'Preview and validate'}
         </button>
 
-        {error && <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+        {error && (
+          <p role="alert" className="mt-4 rounded-lg border border-[#b91c1c]/25 bg-[#fef2f2] p-3 text-[13px] text-[#b91c1c] dark:border-[#f87171]/25 dark:bg-[#2b1a1a] dark:text-[#f87171]">
+            {error}
+          </p>
+        )}
         {result && (
           <div
             role={result.success ? 'status' : 'alert'}
-            className={`mt-4 rounded-lg p-3 text-sm ${result.success ? 'bg-green-50 text-green-900' : 'bg-red-50 text-red-800'}`}
+            className={`mt-4 rounded-lg border p-3 text-[13px] ${
+              result.success
+                ? 'border-[#15803d]/25 bg-[#edf3ef] text-[#1c4532] dark:border-[#4ade80]/25 dark:bg-[#1d2b24] dark:text-[#7bc49f]'
+                : 'border-[#b91c1c]/25 bg-[#fef2f2] text-[#b91c1c] dark:border-[#f87171]/25 dark:bg-[#2b1a1a] dark:text-[#f87171]'
+            }`}
           >
             {result.success ? 'Imported' : 'Import rolled back'} {result.totalRows} rows: {result.created} created, {result.updated} updated, {result.failedRows} failed.
+            {result.warning && (
+              <span className="mt-1.5 block text-[12px] text-[#9a6309] dark:text-[#fbbf24]">
+                {result.warning}
+              </span>
+            )}
           </div>
         )}
 
         {preview && (
-          <div className="mt-5 border-t border-gray-100 pt-4">
-            <h3 className="font-medium text-gray-900">Import preview</h3>
-            <dl className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
+          <div className="mt-5 border-t border-[#e5e5e0] pt-4 dark:border-[#2a2f2c]">
+            <h3 className="text-[14px] font-semibold text-[#171916] dark:text-[#f1f2ee]">
+              Import preview
+            </h3>
+            <dl className="mt-3 grid grid-cols-2 gap-3 text-[13px] sm:grid-cols-4">
               <PreviewCount label="Rows" value={preview.totalRows} />
               <PreviewCount label="New" value={preview.newProducts} />
               <PreviewCount label="Updates" value={preview.updatedProducts} />
-              <PreviewCount label="Conflicts / invalid" value={preview.conflictingRows + preview.invalidRows} />
+              <PreviewCount label="Issues" value={preview.conflictingRows + preview.invalidRows} />
             </dl>
-            <div className="mt-4 max-h-72 overflow-auto rounded-lg border border-gray-200">
-              <table className="w-full min-w-[500px] text-left text-sm">
-                <thead className="sticky top-0 bg-gray-50 text-xs uppercase text-gray-500">
+            <div className="mt-4 max-h-72 overflow-auto rounded-lg border border-[#e5e5e0] dark:border-[#2a2f2c]">
+              <table className="w-full min-w-[500px] text-left text-[13px]">
+                <thead className="sticky top-0 border-b border-[#e5e5e0] bg-[#f6f6f4] text-[12px] font-medium text-[#5c615a] dark:border-[#2a2f2c] dark:bg-[#212522] dark:text-[#9aa097]">
                   <tr>
                     <th className="px-3 py-2">Row</th>
                     <th className="px-3 py-2">Product</th>
@@ -192,33 +218,60 @@ export default function BulkProductManager() {
                     <th className="px-3 py-2">Errors</th>
                   </tr>
                 </thead>
-                <tbody>
+                <tbody className="divide-y divide-[#e5e5e0] dark:divide-[#2a2f2c]">
                   {preview.rows.map((row) => (
-                    <tr key={row.rowNumber} className="border-t border-gray-100 align-top">
-                      <td className="px-3 py-2">{row.rowNumber}</td>
+                    <tr key={row.rowNumber} className="align-top">
+                      <td className="px-3 py-2 font-mono-num text-[#5c615a]">{row.rowNumber}</td>
                       <td className="px-3 py-2">
-                        <span className="block font-medium text-gray-900">{row.name || 'Unnamed row'}</span>
-                        {row.sku && <span className="text-xs text-gray-500">{row.sku}</span>}
+                        <span className="block font-medium text-[#171916] dark:text-[#f1f2ee]">
+                          {row.name || 'Unnamed row'}
+                        </span>
+                        {row.sku && (
+                          <span className="font-mono-num text-[12px] text-[#5c615a]">{row.sku}</span>
+                        )}
                       </td>
-                      <td className="px-3 py-2 capitalize">{row.action}</td>
-                      <td className="px-3 py-2 text-red-700">{row.errors.join(' ') || '—'}</td>
+                      <td className="px-3 py-2 capitalize text-[#171916] dark:text-[#f1f2ee]">
+                        {row.action}
+                      </td>
+                      <td className="px-3 py-2 text-[#b91c1c] dark:text-[#f87171]">
+                        {row.errors.join(' ') || '—'}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <button
-              type="button"
-              disabled={busy || !preview.ready}
-              onClick={() => {
-                if (window.confirm(
-                  `Apply ${preview.totalRows} validated product rows? This operation is atomic; if any row fails, no rows will be imported.`
-                )) void submitWorkbook('import');
-              }}
-              className="mt-4 min-h-11 rounded-lg bg-green-700 px-4 py-2 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {busy ? 'Importing…' : 'Import all validated rows'}
-            </button>
+
+            <div className="mt-4 flex flex-wrap items-center gap-2.5">
+              {confirming ? (
+                <>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void submitWorkbook('import')}
+                    className="min-h-10 rounded-lg bg-[#15803d] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#166534] disabled:opacity-50 cursor-pointer"
+                  >
+                    {busy ? 'Importing…' : `Confirm import (${preview.totalRows} rows)`}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirming(false)}
+                    className="min-h-10 rounded-lg border border-[#e5e5e0] px-3 text-[13px] font-medium text-[#171916] dark:border-[#2a2f2c] dark:text-[#f1f2ee] cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || !preview.ready}
+                  onClick={() => setConfirming(true)}
+                  className="min-h-10 rounded-lg bg-[#1c4532] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-50 dark:bg-[#3d7a5c] cursor-pointer"
+                >
+                  Import all validated rows
+                </button>
+              )}
+            </div>
           </div>
         )}
       </section>
@@ -228,9 +281,11 @@ export default function BulkProductManager() {
 
 function PreviewCount({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-lg bg-gray-50 p-3">
-      <dt className="text-xs text-gray-600">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold text-gray-900">{value}</dd>
+    <div className="rounded-lg bg-[#f6f6f4] p-3 dark:bg-[#212522]">
+      <dt className="text-[12px] text-[#5c615a] dark:text-[#9aa097]">{label}</dt>
+      <dd className="font-mono-num mt-1 text-[18px] font-semibold text-[#171916] dark:text-[#f1f2ee]">
+        {value}
+      </dd>
     </div>
   );
 }

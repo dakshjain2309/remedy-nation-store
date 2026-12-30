@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { createClient } from '@supabase/supabase-js';
+import { mockProducts, mockCategories } from '@/lib/mock-data';
+import { getLiveStoreOrigin } from '@/lib/live-store';
 import type { Product, Category, ProductImage, ProductVariant } from '@/types';
 
 export const dynamic = 'force-dynamic';
@@ -8,18 +9,33 @@ export const revalidate = 0;
 
 export async function GET() {
   try {
-    // Worker runtime bindings: avoids relying on NEXT_PUBLIC_* build-time inlining.
-    let bindings: Record<string, unknown> = {};
-    try {
-      const context = await getCloudflareContext({ async: true });
-      bindings = context.env as unknown as Record<string, unknown>;
-    } catch {
-      // Local `next dev` does not necessarily have a Cloudflare context.
-    }
-    const url = String(bindings.NEXT_PUBLIC_SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
-    const key = String(bindings.NEXT_PUBLIC_SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+    const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+    const key = String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
     if (!url.startsWith('https://') || !url.includes('.supabase.co') || !key || key.includes('placeholder')) {
-      return NextResponse.json({ error: 'Supabase runtime variables are missing or invalid' }, { status: 503 });
+      const liveOrigin = getLiveStoreOrigin();
+      if (liveOrigin) {
+        try {
+          const upstream = await fetch(`${liveOrigin}/api/catalog`, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(8000),
+          });
+          if (upstream.ok) {
+            const payload = await upstream.json();
+            if (payload && Array.isArray(payload.products) && Array.isArray(payload.categories)) {
+              return NextResponse.json(
+                { products: payload.products, categories: payload.categories },
+                { headers: { 'Cache-Control': 'no-store' } }
+              );
+            }
+          }
+        } catch (err) {
+          console.warn('Live catalog proxy unavailable, using local fallback:', err);
+        }
+      }
+      return NextResponse.json(
+        { products: mockProducts, categories: mockCategories },
+        { headers: { 'Cache-Control': 'no-store' } }
+      );
     }
 
     // Only public/publishable credentials. RLS must also protect the database.

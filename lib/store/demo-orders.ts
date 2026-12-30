@@ -6,8 +6,8 @@ import { persist } from 'zustand/middleware';
 export interface DemoOrder {
   id: string;
   order_number: string;
-  status: 'pending' | 'processing' | 'shipped' | 'delivered';
-  payment_status: 'pending' | 'paid';
+  status: 'pending' | 'processing' | 'shipped' | 'delivered' | 'cancelled' | 'refunded';
+  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
   payment_method: string;
   customer_email: string;
   customer_name: string;
@@ -28,6 +28,8 @@ interface DemoOrdersState {
   addOrder: (order: Omit<DemoOrder, 'id' | 'order_number' | 'created_at'>) => DemoOrder;
   getOrder: (id: string) => DemoOrder | undefined;
   updateOrderStatus: (id: string, status: DemoOrder['status']) => void;
+  deleteOrder: (id: string) => void;
+  deleteCancelledOrders: () => number;
 }
 
 export const useDemoOrdersStore = create<DemoOrdersState>()(
@@ -62,6 +64,20 @@ export const useDemoOrdersStore = create<DemoOrdersState>()(
             o.id === id ? { ...o, status } : o
           ),
         }));
+      },
+
+      deleteOrder: (id) => {
+        set((state) => ({
+          orders: state.orders.filter((o) => o.id !== id),
+        }));
+      },
+
+      deleteCancelledOrders: () => {
+        const cancelledCount = get().orders.filter((o) => o.status === 'cancelled').length;
+        set((state) => ({
+          orders: state.orders.filter((o) => o.status !== 'cancelled'),
+        }));
+        return cancelledCount;
       },
     }),
     {

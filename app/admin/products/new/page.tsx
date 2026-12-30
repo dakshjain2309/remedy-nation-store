@@ -1,4 +1,3 @@
-
 import { redirect } from 'next/navigation';
 import { createClient } from '@/lib/supabase/server';
 import Link from 'next/link';
@@ -18,8 +17,7 @@ export default async function NewProductPage() {
     redirect('/login?redirect=/admin/products/new');
   }
 
-  const { data: isAdmin, error: adminError } =
-    await supabase.rpc('is_store_admin');
+  const { data: isAdmin, error: adminError } = await supabase.rpc('is_store_admin');
 
   if (adminError || isAdmin !== true) {
     redirect('/');
@@ -39,8 +37,7 @@ export default async function NewProductPage() {
       throw new Error('Authentication required');
     }
 
-    const { data: isAdmin, error: adminError } =
-      await supabase.rpc('is_store_admin');
+    const { data: isAdmin, error: adminError } = await supabase.rpc('is_store_admin');
 
     if (adminError || isAdmin !== true) {
       throw new Error('Administrator access required');
@@ -48,9 +45,7 @@ export default async function NewProductPage() {
 
     const name = String(formData.get('name') || '').trim();
     const slug = String(formData.get('slug') || '').trim();
-    const description = String(
-      formData.get('description') || ''
-    ).trim();
+    const description = String(formData.get('description') || '').trim();
     const sku = String(formData.get('sku') || '').trim();
     const priceText = String(formData.get('price') || '');
     const stockText = String(formData.get('stock_quantity') || '');
@@ -87,32 +82,38 @@ export default async function NewProductPage() {
       .single();
 
     if (error) {
-      throw new Error(
-        'Unable to save product: ' + error.message
-      );
+      throw new Error('Unable to save product: ' + error.message);
     }
 
     if (!product?.id) {
-      throw new Error(
-        'Product was created but its ID was not returned.'
-      );
+      throw new Error('Product was created but its ID was not returned.');
     }
 
     return { productId: product.id };
   }
 
   return (
-    <main style={{ maxWidth: 720, margin: '0 auto', padding: 32 }}>
-      <Link href="/admin/products">
-        ← Back to Products
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+      <Link
+        href="/admin/products"
+        className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#5c615a] hover:text-[#171916] dark:text-[#9aa097] dark:hover:text-[#f1f2ee]"
+      >
+        <span aria-hidden="true">&larr;</span>
+        <span>Back to products</span>
       </Link>
 
-      <h1>Add New Product</h1>
-      <p>
-        Enter the details of your Remedy Nation product.
-      </p>
+      <div className="mt-4 border-b border-[#e5e5e0] pb-6 dark:border-[#2a2f2c]">
+        <h1 className="text-2xl font-semibold tracking-tight text-[#171916] dark:text-[#f1f2ee]">
+          Add new product
+        </h1>
+        <p className="mt-1.5 text-[14px] text-[#5c615a] dark:text-[#9aa097]">
+          Enter product details, pricing, stock availability, and photos for your Remedy Nation catalog.
+        </p>
+      </div>
 
-      <NewProductForm createProduct={addProduct} />
+      <div className="mt-6">
+        <NewProductForm createProduct={addProduct} />
+      </div>
     </main>
   );
-}  
+}

@@ -4,7 +4,15 @@ import { createClient } from '@/lib/supabase/server';
 import { requireStoreAdmin } from '@/lib/admin/authorization';
 import { formatPrice } from '@/lib/utils';
 import type { Address, Order, OrderItem, OrderStatus, Profile } from '@/types';
+import {
+  extractGuestEmail,
+  extractPaymentOptionLabel,
+  extractPaymentReference,
+  type LiveOrderForErp,
+} from '@/lib/erp/live-orders';
 import OrderStatusForm from '../OrderStatusForm';
+import OrderInvoicePanel from '@/components/admin/OrderInvoicePanel';
+import OrderActionsBar from '@/components/admin/OrderActionsBar';
 
 export const dynamic = 'force-dynamic';
 
@@ -116,9 +124,52 @@ export default async function AdminOrderDetailPage({
   const eventActors = new Map(
     ((eventActorsResult.data ?? []) as EventActor[]).map((actor) => [actor.id, actor])
   );
-  const guestEmail = order.notes?.match(/^Guest COD order; customer email:\s*(.+)$/)?.[1]?.trim();
+  const guestEmail = extractGuestEmail(order.notes);
+  const paymentOptionLabel = extractPaymentOptionLabel(order.notes, order.payment_method);
+  const paymentReference = extractPaymentReference(order.notes);
   const customerName = address?.full_name || profile?.full_name || 'Customer';
   const customerEmail = profile?.email || guestEmail;
+  const customerPhone = address?.phone || profile?.phone || '';
+  const formattedShippingAddress = address
+    ? [
+        address.address_line1,
+        address.address_line2,
+        [address.city, address.state, address.postal_code].filter(Boolean).join(', '),
+        address.country,
+      ]
+        .filter(Boolean)
+        .join(', ')
+    : '';
+  const liveOrderForErp: LiveOrderForErp = {
+    id: order.id,
+    order_number: order.order_number,
+    status: order.status as LiveOrderForErp['status'],
+    payment_status: order.payment_status as LiveOrderForErp['payment_status'],
+    payment_method: order.payment_method,
+    payment_option_label: paymentOptionLabel,
+    payment_reference: paymentReference,
+    subtotal: Number(order.subtotal || 0),
+    shipping_cost: Number(order.shipping_cost || 0),
+    tax: Number(order.tax || 0),
+    total: Number(order.total || 0),
+    notes: order.notes || '',
+    created_at: order.created_at,
+    customer_name: customerName,
+    customer_email: customerEmail || '',
+    customer_phone: customerPhone,
+    shipping_address: formattedShippingAddress,
+    city: address?.city || '',
+    state: address?.state || '',
+    postal_code: address?.postal_code || '',
+    items: items.map((item) => ({
+      product_id: item.product_id,
+      product_name: item.product_name,
+      variant_name: item.variant_name,
+      quantity: Number(item.quantity),
+      unit_price: Number(item.unit_price),
+      total_price: Number(item.total_price),
+    })),
+  };
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
@@ -136,9 +187,39 @@ export default async function AdminOrderDetailPage({
             Archived {formatDate(order.archived_at)}
           </span>
         ) : (
-          <OrderStatusForm orderId={order.id} status={order.status as OrderStatus} />
+          <OrderStatusForm
+            orderId={order.id}
+            status={order.status as OrderStatus}
+            paymentStatus={order.payment_status}
+          />
         )}
       </div>
+
+      <OrderActionsBar
+        orderId={order.id}
+        orderNumber={order.order_number}
+        status={order.status}
+        archived={Boolean(order.archived_at)}
+        labelData={{
+          order_number: order.order_number,
+          created_at: order.created_at,
+          payment_option_label: paymentOptionLabel,
+          payment_status: order.payment_status,
+          total: Number(order.total || 0),
+          customer_name: customerName,
+          customer_phone: customerPhone,
+          address_line1: address?.address_line1 || 'Address not provided',
+          address_line2: address?.address_line2,
+          city: address?.city || '',
+          state: address?.state || '',
+          postal_code: address?.postal_code || '',
+          country: address?.country || 'India',
+          items: items.map((item) => ({
+            name: item.variant_name ? `${item.product_name} (${item.variant_name})` : item.product_name,
+            quantity: Number(item.quantity),
+          })),
+        }}
+      />
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(0,1.5fr)_minmax(260px,1fr)]">
         <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
@@ -216,8 +297,11 @@ export default async function AdminOrderDetailPage({
           <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-900">Payment</h2>
             <dl className="mt-4 space-y-3 text-sm">
-              <InfoRow label="Method" value={formatStatus(order.payment_method)} />
+              <InfoRow label="Method" value={paymentOptionLabel} />
               <InfoRow label="Payment status" value={formatStatus(order.payment_status)} />
+              {paymentReference && (
+                <InfoRow label="Payment Ref / UTR" value={paymentReference} />
+              )}
               {order.stripe_payment_intent_id && (
                 <InfoRow label="Stripe reference" value={order.stripe_payment_intent_id} />
               )}
@@ -226,6 +310,8 @@ export default async function AdminOrderDetailPage({
               )}
             </dl>
           </section>
+
+          <OrderInvoicePanel order={liveOrderForErp} />
 
           <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-900">Order history</h2>

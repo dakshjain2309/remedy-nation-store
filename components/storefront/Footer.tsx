@@ -15,9 +15,9 @@ import {
   Facebook as FacebookIcon,
   Instagram as InstagramIcon,
   Twitter as TwitterIcon,
+  WhatsApp as WhatsAppIcon,
 } from '@mui/icons-material';
 import {
-  DEFAULT_HOMEPAGE_FOOTER_SETTINGS,
   DEFAULT_HOMEPAGE_THEME_SETTINGS,
   isSafeExternalHttpsUrl,
   parseHomepageDocument,
@@ -25,6 +25,10 @@ import {
   type HomepageFooterSocialNetwork,
   type HomepageThemeSettings,
 } from '@/lib/cms/homepage-document';
+import {
+  REMEDY_NATION_DEFAULT_FOOTER,
+  useLocalCmsStore,
+} from '@/lib/store/local-cms';
 import styles from './Footer.module.css';
 
 export default function Footer({
@@ -36,8 +40,19 @@ export default function Footer({
   themeSettings?: HomepageThemeSettings;
   usePublishedSettings?: boolean;
 }) {
+  const [mounted, setMounted] = useState(false);
   const [publishedSettings, setPublishedSettings] = useState<HomepageFooterSettings | null>(null);
   const [publishedTheme, setPublishedTheme] = useState<HomepageThemeSettings | null>(null);
+
+  const localHasCustomFooter = useLocalCmsStore((state) => state.hasCustomFooter);
+  const localFooterSettings = useLocalCmsStore((state) => state.footerSettings);
+  const localHasCustomTheme = useLocalCmsStore((state) => state.hasCustomTheme);
+  const localThemeSettings = useLocalCmsStore((state) => state.themeSettings);
+
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => setMounted(true));
+    return () => window.cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     if (!usePublishedSettings || settings) return;
@@ -60,9 +75,61 @@ export default function Footer({
     return () => controller.abort();
   }, [settings, usePublishedSettings]);
 
-  const footer = settings ?? publishedSettings ?? DEFAULT_HOMEPAGE_FOOTER_SETTINGS;
-  const theme = themeSettings ?? publishedTheme ?? DEFAULT_HOMEPAGE_THEME_SETTINGS;
+  const mergedPublishedFooter: HomepageFooterSettings | null = publishedSettings
+    ? {
+        ...publishedSettings,
+        // Ensure default Remedy Nation social icons are clickable if upstream has none configured.
+        social_links: publishedSettings.social_links.length > 0
+          ? publishedSettings.social_links
+          : REMEDY_NATION_DEFAULT_FOOTER.social_links,
+        // Ensure Support & Information footer links shown in the store remain visible & clickable.
+        columns: publishedSettings.columns.map((column) => ({
+          ...column,
+          links: column.links.map((link) => ({ ...link, visible: true })),
+        })),
+      }
+    : null;
+
+  const footer = settings
+    ?? (mounted && usePublishedSettings && localHasCustomFooter ? localFooterSettings : null)
+    ?? mergedPublishedFooter
+    ?? REMEDY_NATION_DEFAULT_FOOTER;
+  const theme = themeSettings
+    ?? (mounted && usePublishedSettings && localHasCustomTheme ? localThemeSettings : null)
+    ?? publishedTheme
+    ?? DEFAULT_HOMEPAGE_THEME_SETTINGS;
   if (!footer.visible) return null;
+
+  const pickColor = (value: string | undefined, oldDefault: string, fallback: string) =>
+    !value || value.toLowerCase() === oldDefault.toLowerCase() ? fallback : value;
+
+  const bgColor = pickColor(footer.background_color, '#ffffff', '#f3efe7');
+  const textColor = pickColor(footer.text_color, '#4b5563', '#464b44');
+  const headingColor = pickColor(footer.heading_color, '#111827', '#1c4532');
+  const linkColor = pickColor(footer.link_color, '#4b5563', '#464b44');
+  const linkHoverColor = pickColor(footer.link_hover_color, '#111827', '#b08941');
+  const brandNameColor = pickColor(footer.brand_name_color, '#111827', '#1c4532');
+  const brandDescColor = pickColor(footer.brand_description_color, '#4b5563', '#595e56');
+  const socialIconColor = pickColor(footer.social_icon_color, '#4b5563', '#1c4532');
+  const dividerColor = pickColor(footer.divider_color, '#d1d5db', '#d9cfb8');
+  const rawPhoneDigits = (footer.contact_phone || '9069313737').replace(/\D/g, '');
+  const whatsappDigits =
+    rawPhoneDigits.length === 10
+      ? `91${rawPhoneDigits}`
+      : rawPhoneDigits.length >= 11
+        ? rawPhoneDigits
+        : '919069313737';
+  const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
+    'Hello Remedy Nation, I have a question about your products.'
+  )}`;
+  const headingFont =
+    !theme.heading_font || theme.heading_font === 'Inter'
+      ? 'var(--font-cormorant), Georgia, serif'
+      : theme.heading_font;
+  const bodyFont =
+    !theme.body_font || theme.body_font === 'Inter'
+      ? 'var(--font-plus-jakarta), system-ui, sans-serif'
+      : theme.body_font;
 
   const responsiveStyle = {
     '--footer-desktop-columns': footer.desktop_columns,
@@ -72,7 +139,7 @@ export default function Footer({
     '--footer-desktop-alignment': footer.desktop_alignment,
     '--footer-tablet-alignment': footer.tablet_alignment,
     '--footer-mobile-alignment': footer.mobile_alignment,
-    '--footer-link-hover-color': footer.link_hover_color,
+    '--footer-link-hover-color': linkHoverColor,
   } as CSSProperties;
 
   return (
@@ -81,13 +148,13 @@ export default function Footer({
       className={styles.footer}
       style={responsiveStyle}
       sx={{
-        bgcolor: footer.background_color,
-        color: footer.text_color,
-        fontFamily: theme.body_font,
+        bgcolor: bgColor,
+        color: textColor,
+        fontFamily: bodyFont,
         fontSize: `${footer.font_size}px`,
         fontWeight: footer.font_weight,
         borderTop: 1,
-        borderColor: footer.divider_color,
+        borderColor: dividerColor,
         borderRadius: `${footer.border_radius}px ${footer.border_radius}px 0 0`,
         mt: 'auto',
         pt: `${footer.padding_top}px`,
@@ -101,12 +168,14 @@ export default function Footer({
         <Box className={styles.columns}>
           {footer.brand_visible && (
             <section>
-              <Box
-                sx={{
+              <Link
+                href="/"
+                style={{
                   display: 'inline-flex',
                   alignItems: 'center',
-                  gap: 1.5,
-                  mb: 1.5,
+                  gap: 12,
+                  marginBottom: 12,
+                  textDecoration: 'none',
                 }}
               >
                 {footer.brand_logo_url && (
@@ -127,19 +196,21 @@ export default function Footer({
                 <Typography
                   component="h2"
                   sx={{
-                    color: footer.brand_name_color,
-                    fontFamily: theme.heading_font,
-                    fontSize: `${footer.font_size + 4}px`,
+                    color: brandNameColor,
+                    fontFamily: headingFont,
+                    fontSize: `${footer.font_size + 10}px`,
                     fontWeight: 600,
+                    letterSpacing: '0.02em',
+                    '&:hover': { textDecoration: 'underline' },
                   }}
                 >
                   {footer.brand_name}
                 </Typography>
-              </Box>
+              </Link>
               <Typography
                 component="p"
                 sx={{
-                  color: footer.brand_description_color,
+                  color: brandDescColor,
                   fontSize: `${footer.font_size}px`,
                   fontWeight: footer.font_weight,
                   lineHeight: 1.6,
@@ -149,23 +220,50 @@ export default function Footer({
               </Typography>
               {footer.social_visible && (
                 <Box sx={{ mt: 1.5 }}>
-                  {footer.social_links.filter((social) => social.visible).map((social) => (
+                  {footer.social_links
+                    .filter((social) => social.visible && social.network !== 'twitter')
+                    .map((social) => {
+                      const trimmedUrl = social.url.trim();
+                      const href =
+                        social.network === 'instagram' &&
+                        /^https:\/\/(www\.)?instagram\.com\/remedynation\/?$/i.test(trimmedUrl)
+                          ? 'https://www.instagram.com/remedynationn/'
+                          : social.network === 'facebook' &&
+                            /^https:\/\/(www\.)?facebook\.com\/remedynation\/?$/i.test(trimmedUrl)
+                            ? 'https://www.facebook.com/people/Remedy-Nation/61581710864589/?mibextid=wwXIfr&rdid=4L5BOuOJfmITcsLA&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1CDenRKwWE%2F%3Fmibextid%3DwwXIfr'
+                            : social.url;
+                      return (
                     <IconButton
                       key={social.network}
                       component="a"
-                      href={social.url}
+                      href={href}
                       target="_blank"
                       rel="noopener noreferrer"
                       aria-label={social.label}
                       sx={{
-                        color: footer.social_icon_color,
+                        color: socialIconColor,
                         fontSize: 14,
                         fontWeight: 700,
+                        '&:hover': { color: linkHoverColor },
                       }}
                     >
                       {socialIcon(social.network)}
                     </IconButton>
-                  ))}
+                      );
+                    })}
+                  <IconButton
+                    component="a"
+                    href={whatsappHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label="WhatsApp"
+                    sx={{
+                      color: socialIconColor,
+                      '&:hover': { color: '#15803d' },
+                    }}
+                  >
+                    <WhatsAppIcon />
+                  </IconButton>
                 </Box>
               )}
             </section>
@@ -176,9 +274,9 @@ export default function Footer({
               <Typography
                 component="h2"
                 sx={{
-                  color: footer.heading_color,
-                  fontFamily: theme.heading_font,
-                  fontSize: `${footer.font_size + 2}px`,
+                  color: headingColor,
+                  fontFamily: headingFont,
+                  fontSize: `${footer.font_size + 6}px`,
                   fontWeight: 600,
                   mb: 1.5,
                 }}
@@ -190,7 +288,7 @@ export default function Footer({
                   const linkStyle = {
                     display: 'block',
                     marginBottom: 8,
-                    color: footer.link_color,
+                    color: linkColor,
                     fontSize: `${footer.font_size}px`,
                     fontWeight: footer.font_weight,
                   };
@@ -225,9 +323,9 @@ export default function Footer({
               <Typography
                 component="h2"
                 sx={{
-                  color: footer.heading_color,
-                  fontFamily: theme.heading_font,
-                  fontSize: `${footer.font_size + 2}px`,
+                  color: headingColor,
+                  fontFamily: headingFont,
+                  fontSize: `${footer.font_size + 6}px`,
                   fontWeight: 600,
                   mb: 1.5,
                 }}
@@ -236,11 +334,33 @@ export default function Footer({
               </Typography>
               {footer.contact_email && <Typography component="p" sx={{ fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>{footer.contact_email}</Typography>}
               {footer.contact_phone && <Typography component="p" sx={{ fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>{footer.contact_phone}</Typography>}
+              <Box sx={{ mt: 1.5 }}>
+                <a
+                  href={whatsappHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: 8,
+                    padding: '8px 14px',
+                    borderRadius: 8,
+                    backgroundColor: '#1c4532',
+                    color: '#faf8f4',
+                    fontSize: 13,
+                    fontWeight: 600,
+                    textDecoration: 'none',
+                  }}
+                >
+                  <WhatsAppIcon sx={{ fontSize: 18 }} />
+                  Chat on WhatsApp
+                </a>
+              </Box>
             </section>
           )}
         </Box>
 
-        <Divider sx={{ my: 4, borderColor: footer.divider_color }} />
+        <Divider sx={{ my: 4, borderColor: dividerColor }} />
 
         <Box
           sx={{
@@ -252,11 +372,11 @@ export default function Footer({
             textAlign: 'center',
           }}
         >
-          <Typography component="p" sx={{ color: footer.text_color, fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>
+          <Typography component="p" sx={{ color: textColor, fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>
             {footer.copyright}
           </Typography>
           {footer.payment_text && (
-            <Typography component="p" sx={{ color: footer.text_color, fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>
+            <Typography component="p" sx={{ color: textColor, fontSize: `${footer.font_size}px`, fontWeight: footer.font_weight }}>
               {footer.payment_text}
             </Typography>
           )}

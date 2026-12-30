@@ -21,23 +21,26 @@ export default function AddToCartMinimal({ product }: Props) {
 
     addItem(product);
     setAdded(true);
-    setTimeout(() => setAdded(false), 1500);
+    window.setTimeout(() => setAdded(false), 1500);
   };
 
   if (isOutOfStock) {
     return (
-      <span className="text-sm text-gray-400">Sold out</span>
+      <span className="text-xs font-medium uppercase tracking-wide text-[#7c7f77]">
+        Sold out
+      </span>
     );
   }
 
   return (
     <button
+      type="button"
       onClick={handleAdd}
       className={`
-        px-4 py-2 text-sm font-medium rounded-lg transition-all duration-200
+        cursor-pointer rounded-lg px-4 py-2 text-sm font-medium transition-all duration-200
         ${added
-          ? 'bg-green-500 text-white scale-95'
-          : 'bg-black text-white hover:bg-gray-800 active:scale-95'
+          ? 'scale-95 bg-[#b08941] text-white'
+          : 'bg-[#1c4532] text-[#faf8f4] hover:bg-[#153526] active:scale-95'
         }
       `}
     >

@@ -1,7 +1,7 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { isAllowedSupabaseUrl } from '@/lib/supabase/url';
+import { getLiveStoreOrigin } from '@/lib/live-store';
 
 const MEDIA_BUCKET = 'cms-published-media';
 const MAX_IMAGE_SIZE = 10 * 1024 * 1024;
@@ -84,29 +84,9 @@ export async function GET(
   }
 
   try {
-    let bindings: Record<string, unknown> = {};
-    try {
-      const context = await getCloudflareContext({ async: true });
-      bindings = context.env as unknown as Record<string, unknown>;
-    } catch {
-      // Local Next.js development may not provide Cloudflare bindings.
-    }
-
-    const url = String(
-      bindings.NEXT_PUBLIC_SUPABASE_URL ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      ''
-    ).trim();
-    const anonKey = String(
-      bindings.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      ''
-    ).trim();
-    const serviceRoleKey = String(
-      bindings.SUPABASE_SERVICE_ROLE_KEY ||
-      process.env.SUPABASE_SERVICE_ROLE_KEY ||
-      ''
-    ).trim();
+    const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+    const anonKey = String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
+    const serviceRoleKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
 
     if (
       !isAllowedSupabaseUrl(url) ||
@@ -115,6 +95,37 @@ export async function GET(
       !serviceRoleKey ||
       serviceRoleKey.includes('placeholder')
     ) {
+      const liveOrigin = getLiveStoreOrigin();
+      if (liveOrigin) {
+        try {
+          const upstream = await fetch(`${liveOrigin}/api/cms/media/${id}`, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(10000),
+          });
+          if (upstream.ok) {
+            const contentType = (upstream.headers.get('content-type') || '').split(';')[0].trim();
+            if (ALLOWED_CONTENT_TYPES.includes(contentType)) {
+              const buffer = await upstream.arrayBuffer();
+              if (buffer.byteLength > 0 && buffer.byteLength <= MAX_IMAGE_SIZE) {
+                const bytes = new Uint8Array(buffer);
+                if (isImageBytes(bytes, contentType)) {
+                  return new Response(buffer, {
+                    status: 200,
+                    headers: {
+                      'Content-Type': contentType,
+                      'Content-Length': String(bytes.byteLength),
+                      'Cache-Control': 'private, no-store',
+                      'X-Content-Type-Options': 'nosniff',
+                    },
+                  });
+                }
+              }
+            }
+          }
+        } catch (err) {
+          console.warn('Live CMS media proxy unavailable:', err);
+        }
+      }
       return unavailableResponse();
     }
 

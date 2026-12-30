@@ -32,6 +32,8 @@ function validNewProduct(overrides = {}) {
   return {
     Name: 'Herbal balm',
     SKU: 'BALM-NEW',
+    'HSN code': '8306',
+    'Tax rate (%)': 12,
     Slug: 'herbal-balm',
     Description: 'A herbal balm',
     Price: 249.5,
@@ -47,23 +49,45 @@ function validNewProduct(overrides = {}) {
   };
 }
 
-test('template includes the supported product columns', async () => {
+test('template includes the supported product columns including HSN code', async () => {
   const buffer = await createProductWorkbook();
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(buffer);
   const headers = workbook.getWorksheet('Products').getRow(1).values.slice(1);
   assert.deepEqual(headers, [...PRODUCT_IMPORT_COLUMNS]);
+  assert.ok(headers.includes('HSN code'));
+  assert.ok(headers.includes('Tax rate (%)'));
   assert.ok(workbook.getWorksheet('Instructions'));
 });
 
-test('validates a new product and preserves supported image values', async () => {
+test('validates a new product and preserves supported image, HSN, and tax rate values', async () => {
   const buffer = await workbookWithRows([validNewProduct()]);
   const preview = await parseProductWorkbook(buffer, [], categories);
 
   assert.equal(preview.ready, true);
   assert.equal(preview.newProducts, 1);
   assert.equal(preview.payload[0].fields.category_id, categories[0].id);
+  assert.equal(preview.payload[0].fields.hsn_code, '8306');
+  assert.equal(preview.payload[0].fields.tax_rate, 12);
   assert.deepEqual(preview.payload[0].fields.image_urls, ['https://cdn.example/images/balm.png']);
+});
+
+test('accepts numeric HSN code cells and rejects invalid HSN codes', async () => {
+  const buffer = await workbookWithRows([
+    validNewProduct({ SKU: 'HSN-NUM', Slug: 'hsn-num', 'HSN code': 7103, 'Tax rate (%)': '18%' }),
+    validNewProduct({ SKU: 'HSN-BAD', Slug: 'hsn-bad', 'HSN code': 'AB12', 'Tax rate (%)': 150 }),
+    validNewProduct({ SKU: 'HSN-SHORT', Slug: 'hsn-short', 'HSN code': '8', 'Tax rate (%)': 'abc' }),
+  ]);
+  const preview = await parseProductWorkbook(buffer, [], categories);
+
+  assert.equal(preview.ready, false);
+  assert.equal(preview.rows[0].action, 'create');
+  assert.equal(preview.rows[0].prepared.fields.hsn_code, '7103');
+  assert.equal(preview.rows[0].prepared.fields.tax_rate, 18);
+  assert.match(preview.rows[1].errors.join(' '), /HSN code must be 2 to 10 digits/);
+  assert.match(preview.rows[1].errors.join(' '), /Tax rate \(%\) must be a number between 0 and 100/);
+  assert.match(preview.rows[2].errors.join(' '), /HSN code must be 2 to 10 digits/);
+  assert.match(preview.rows[2].errors.join(' '), /Tax rate \(%\) must be a number between 0 and 100/);
 });
 
 test('matches existing products by SKU and omits blank cells from the update patch', async () => {

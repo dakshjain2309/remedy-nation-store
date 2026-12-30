@@ -6,7 +6,7 @@ export default function StorefrontLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen bg-white">
+    <div className="min-h-screen bg-[#faf8f4] text-[#1d211d]">
       <HeaderMinimal />
       {children}
     </div>

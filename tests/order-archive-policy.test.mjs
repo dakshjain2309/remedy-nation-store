@@ -49,13 +49,13 @@ test('archive migration changes only archive metadata and protects the RPC', asy
   assert.match(migration, /REVOKE ALL ON FUNCTION public\.admin_archive_cancelled_orders\(UUID\[\]\) FROM PUBLIC, anon/);
 });
 
-test('archive action remains admin-protected and requires a browser confirmation', async () => {
+test('archive action remains admin-protected and requires confirmation', async () => {
   const [actionSource, selectionSource] = await Promise.all([
     readFile(new URL('../app/admin/orders/actions.ts', import.meta.url), 'utf8'),
     readFile(new URL('../app/admin/orders/OrderArchiveSelection.tsx', import.meta.url), 'utf8'),
   ]);
   assert.match(actionSource, /const supabase = await requireStoreAdmin\(\)/);
   assert.match(actionSource, /rpc\('admin_archive_cancelled_orders'/);
-  assert.match(selectionSource, /window\.confirm\(/);
+  assert.match(selectionSource, /Confirm remove/);
   assert.match(selectionSource, /payment records, shipments, and audit history will be preserved/);
 });

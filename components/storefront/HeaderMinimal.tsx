@@ -1,10 +1,11 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { useCartStore } from '@/lib/store/cart';
 import { useCatalog } from '@/lib/store/use-catalog';
+import { formatPrice } from '@/lib/utils';
 import {
   isSafeNavigationDestination,
   parseHomepageDocument,
@@ -12,6 +13,10 @@ import {
   type HomepageNavigationItem,
   type HomepageThemeSettings,
 } from '@/lib/cms/homepage-document';
+import { useLocalCmsStore } from '@/lib/store/local-cms';
+
+const DEFAULT_OFFER_TEXT =
+  'Free Pan-India Delivery on Orders Above ₹999 · COD Available · Authentic Vastu Remedies';
 
 export default function HeaderMinimal({
   navigation,
@@ -25,11 +30,23 @@ export default function HeaderMinimal({
   const [mounted, setMounted] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
+  const [offerDismissed, setOfferDismissed] = useState(false);
+  const [categoriesOpen, setCategoriesOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchOpen, setSearchOpen] = useState(false);
   const [publishedNavigation, setPublishedNavigation] =
     useState<HomepageHeaderNavigation | null>(null);
   const [publishedTheme, setPublishedTheme] = useState<HomepageThemeSettings | null>(null);
+
+  const categoriesRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLDivElement>(null);
+
   const itemCount = useCartStore((state) => state.getItemCount());
-  const { categories } = useCatalog();
+  const { products, categories } = useCatalog();
+  const localHasCustomHeader = useLocalCmsStore((state) => state.hasCustomHeader);
+  const localHeaderSettings = useLocalCmsStore((state) => state.headerSettings);
+  const localHasCustomTheme = useLocalCmsStore((state) => state.hasCustomTheme);
+  const localThemeSettings = useLocalCmsStore((state) => state.themeSettings);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setMounted(true), 0);
@@ -42,7 +59,7 @@ export default function HeaderMinimal({
     fetch('/api/cms/homepage', { signal: controller.signal, cache: 'no-store' })
       .then(async (response) => {
         if (!response.ok) return null;
-        return await response.json() as { document?: unknown };
+        return (await response.json()) as { document?: unknown };
       })
       .then((response) => {
         if (!response) return;
@@ -58,47 +75,151 @@ export default function HeaderMinimal({
     return () => controller.abort();
   }, [navigation, usePublishedNavigation]);
 
-  const configuredNavigation = navigation ?? publishedNavigation;
-  const configuredTheme = themeSettings ?? publishedTheme;
+  // Close Categories & Smart Search dropdowns on outside click or Escape
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      const target = event.target as Node;
+      if (categoriesRef.current && !categoriesRef.current.contains(target)) {
+        setCategoriesOpen(false);
+      }
+      if (searchRef.current && !searchRef.current.contains(target)) {
+        setSearchOpen(false);
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setCategoriesOpen(false);
+        setSearchOpen(false);
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, []);
+
+  const configuredNavigation =
+    navigation ??
+    (mounted && usePublishedNavigation && localHasCustomHeader ? localHeaderSettings : null) ??
+    publishedNavigation;
+  const configuredTheme =
+    themeSettings ??
+    (mounted && usePublishedNavigation && localHasCustomTheme ? localThemeSettings : null) ??
+    publishedTheme;
+  const rawHeaderBg = configuredNavigation?.background_color;
+  const headerBg =
+    !rawHeaderBg || rawHeaderBg.toLowerCase() === '#ffffff'
+      ? 'rgba(250, 248, 244, 0.95)'
+      : rawHeaderBg;
+  const rawHeaderText = configuredNavigation?.text_color;
+  const headerText =
+    !rawHeaderText || rawHeaderText.toLowerCase() === '#111827'
+      ? '#1d211d'
+      : rawHeaderText;
   const headerStyle = {
-    backgroundColor: configuredNavigation?.background_color ?? '#ffffff',
-    color: configuredNavigation?.text_color ?? '#111827',
+    backgroundColor: headerBg,
+    color: headerText,
   };
   const logoSize = configuredNavigation?.logo_size ?? 36;
-  const headerFont = configuredTheme?.body_font ?? 'Inter';
-  const navigationItems: HomepageNavigationItem[] = (configuredNavigation?.items ?? [])
-    .filter((item) => item.visible && isSafeNavigationDestination(item.href));
+  const headerFont =
+    !configuredTheme?.body_font || configuredTheme.body_font === 'Inter'
+      ? 'var(--font-plus-jakarta), system-ui, sans-serif'
+      : configuredTheme.body_font;
+  const brandColor =
+    !configuredTheme?.primary_color || configuredTheme.primary_color.toLowerCase() === '#111827'
+      ? '#1c4532'
+      : configuredTheme.primary_color;
+  const mobileMenuBg =
+    !configuredNavigation?.mobile_menu_background ||
+    configuredNavigation.mobile_menu_background.toLowerCase() === '#ffffff'
+      ? '#faf8f4'
+      : configuredNavigation.mobile_menu_background;
+  const mobileMenuText =
+    !configuredNavigation?.mobile_menu_text ||
+    configuredNavigation.mobile_menu_text.toLowerCase() === '#111827'
+      ? '#1d211d'
+      : configuredNavigation.mobile_menu_text;
+  const navigationItems: HomepageNavigationItem[] = (configuredNavigation?.items ?? []).filter(
+    (item) => item.visible && isSafeNavigationDestination(item.href)
+  );
+
+  const customAnnouncement = configuredNavigation?.announcement?.trim() || '';
+  const offerText = customAnnouncement || DEFAULT_OFFER_TEXT;
+
+  const activeCategories = useMemo(
+    () => categories.filter((cat) => cat.is_active !== false),
+    [categories]
+  );
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const searchMatches = useMemo(() => {
+    if (!trimmedQuery) return [];
+    return products
+      .filter((product) => product.is_active)
+      .filter((product) => {
+        const haystack = [product.name, product.sku ?? '', product.description ?? '']
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(trimmedQuery);
+      })
+      .slice(0, 6);
+  }, [products, trimmedQuery]);
+
+  const showSearchDropdown = searchOpen && trimmedQuery.length > 0;
 
   return (
     <>
-      {configuredNavigation?.announcement && (
-        <div className="px-4 py-2 text-center text-sm" style={headerStyle}>
-          {configuredNavigation.announcement}
+      {/* Top Offer Bar */}
+      {!offerDismissed && (
+        <div
+          className="relative bg-[#1c4532] px-10 py-2 text-center text-xs font-medium tracking-wide text-[#faf8f4] sm:text-[13px]"
+          role="region"
+          aria-label="Store offer"
+        >
+          <Link
+            href="/products?filter=offers"
+            className="transition-colors hover:text-[#e8cf9b] hover:underline"
+          >
+            {offerText}
+          </Link>
+          <button
+            type="button"
+            onClick={() => setOfferDismissed(true)}
+            aria-label="Dismiss offer bar"
+            className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-[#faf8f4]/80 hover:bg-white/10 hover:text-white"
+          >
+            <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
         </div>
       )}
+
       <header
-        className={`${configuredNavigation?.sticky ?? true ? 'sticky' : 'relative'} top-0 z-50 border-b border-gray-100`}
+        className={`${configuredNavigation?.sticky ?? true ? 'sticky' : 'relative'} top-0 z-50 border-b border-[#e4dfd3] backdrop-blur-md`}
         style={{ ...headerStyle, fontFamily: headerFont }}
       >
-        <div className="max-w-6xl mx-auto px-4 h-14 flex items-center justify-between gap-2 sm:gap-4">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-4 sm:gap-4">
           {/* Mobile menu button */}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="p-2 -ml-2 md:hidden"
+            className="-ml-2 p-2 md:hidden"
             aria-label="Open menu"
             aria-expanded={menuOpen}
             aria-controls={menuOpen ? 'storefront-mobile-navigation' : undefined}
           >
-            <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-6 w-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 6h16M4 12h16M4 18h16" />
             </svg>
           </button>
 
-          <Link href="/" className="flex items-center gap-2">
+          <Link href="/" className="flex shrink-0 items-center gap-2">
             {!logoFailed && (
               <Image
-                src="/images/remedy-nation-logo.png"
+                src="/assets/aistudio/logo_New_RN_47b05d87.jpg"
                 alt="Remedy Nation"
                 width={logoSize}
                 height={logoSize}
@@ -107,93 +228,272 @@ export default function HeaderMinimal({
                 className="shrink-0 object-contain"
               />
             )}
-            <span className="text-base font-semibold text-gray-900 sm:text-lg">
-              <span style={{ color: configuredTheme?.primary_color ?? '#111827' }}>
-              Remedy Nation
+            <span className="font-display text-xl font-semibold tracking-wide sm:text-[22px]">
+              <span style={{ color: brandColor }}>
+                Remedy Nation
               </span>
             </span>
           </Link>
 
-          {/* Desktop Navigation */}
+          {/* Desktop Navigation: Home -> Categories -> Contact / other links */}
           <nav
             aria-label="Main navigation"
-            className="hidden min-w-0 flex-1 items-center overflow-x-auto ml-4 md:flex lg:ml-8"
-            style={{ gap: configuredNavigation?.nav_spacing ?? 24 }}
+            className="ml-4 hidden min-w-0 flex-1 items-center md:flex lg:ml-6"
+            style={{ gap: configuredNavigation?.nav_spacing ?? 20 }}
           >
-            {configuredNavigation
-              ? navigationItems.map((item) => (
-                <Link
-                  key={item.key}
-                  href={item.href}
-                  className="shrink-0 whitespace-nowrap text-sm text-gray-600 hover:text-gray-900"
-                  style={{ color: configuredNavigation?.text_color ?? '#4b5563' }}
+            <Link
+              href="/"
+              className="shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
+              style={{ color: headerText }}
+            >
+              Home
+            </Link>
+
+            {/* Categories Dropdown */}
+            <div ref={categoriesRef} className="relative shrink-0">
+              <button
+                type="button"
+                onClick={() => setCategoriesOpen((open) => !open)}
+                aria-expanded={categoriesOpen}
+                aria-haspopup="menu"
+                className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
+                style={{ color: headerText }}
+              >
+                Categories
+                <svg
+                  className={`h-3.5 w-3.5 transition-transform ${categoriesOpen ? 'rotate-180' : ''}`}
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                  aria-hidden="true"
                 >
-                  {item.label}
-                </Link>
-              ))
-              : (
-                <>
-                  <Link href="/products" className="shrink-0 whitespace-nowrap text-sm text-gray-600 hover:text-gray-900">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              {categoriesOpen && (
+                <div
+                  role="menu"
+                  className="absolute left-0 top-full z-50 mt-2 w-60 overflow-hidden rounded-xl border border-[#e4dfd3] bg-[#faf8f4] py-1.5 shadow-lg"
+                >
+                  <Link
+                    href="/products"
+                    role="menuitem"
+                    onClick={() => setCategoriesOpen(false)}
+                    className="block px-4 py-2 text-sm font-medium text-[#1d211d] hover:bg-[#f2ede3]"
+                  >
                     All Products
                   </Link>
-                  {categories.slice(0, 3).map((cat) => (
+                  <Link
+                    href="/products?filter=featured"
+                    role="menuitem"
+                    onClick={() => setCategoriesOpen(false)}
+                    className="block px-4 py-2 text-sm text-[#464b44] hover:bg-[#f2ede3]"
+                  >
+                    Featured Remedies
+                  </Link>
+                  <Link
+                    href="/products?filter=offers"
+                    role="menuitem"
+                    onClick={() => setCategoriesOpen(false)}
+                    className="block px-4 py-2 text-sm font-medium text-[#1c4532] hover:bg-[#edf3ef]"
+                  >
+                    Offers &amp; Deals
+                  </Link>
+
+                  {activeCategories.length > 0 && (
+                    <>
+                      <div className="my-1.5 border-t border-[#e4dfd3]" />
+                      <div className="max-h-64 overflow-y-auto">
+                        {activeCategories.map((cat) => (
+                          <Link
+                            key={cat.id}
+                            href={`/products?category=${encodeURIComponent(cat.slug)}`}
+                            role="menuitem"
+                            onClick={() => setCategoriesOpen(false)}
+                            className="block px-4 py-2 text-sm text-[#464b44] hover:bg-[#f2ede3] hover:text-[#1d211d]"
+                          >
+                            {cat.name}
+                          </Link>
+                        ))}
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+
+            {configuredNavigation
+              ? navigationItems
+                  .filter((item) => {
+                    const label = item.label.trim().toLowerCase();
+                    return (
+                      item.href !== '/' &&
+                      item.href !== '/products' &&
+                      label !== 'home' &&
+                      label !== 'all products' &&
+                      label !== 'categories'
+                    );
+                  })
+                  .map((item) => (
                     <Link
-                      key={cat.id}
-                      href={`/products?category=${cat.slug}`}
-                      className="shrink-0 whitespace-nowrap text-sm text-gray-600 hover:text-gray-900"
+                      key={item.key}
+                      href={item.href}
+                      className="shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
+                      style={{ color: headerText }}
                     >
-                      {cat.name}
+                      {item.label}
                     </Link>
-                  ))}
-                </>
+                  ))
+              : (
+                <Link
+                  href="/contact"
+                  className="shrink-0 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
+                  style={{ color: headerText }}
+                >
+                  Contact Us
+                </Link>
               )}
           </nav>
 
-          {configuredNavigation?.search_visible !== false && <form action="/products" role="search" className="flex min-w-0 items-center">
-            <label className="sr-only" htmlFor="header-product-search">Search products</label>
-            <input
-              id="header-product-search"
-              type="search"
-              name="search"
-              placeholder="Search"
-              className="w-16 rounded-lg border border-gray-200 px-2 py-1.5 text-sm text-gray-900 placeholder:text-gray-500 focus:border-gray-500 focus:outline-none sm:w-32"
-            />
-            <button
-              type="submit"
-              aria-label="Search products"
-              className="ml-1 rounded-lg px-2 py-2 text-sm text-gray-700 hover:bg-gray-100"
-            >
-              <svg aria-hidden="true" className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <circle cx="11" cy="11" r="7" strokeWidth="1.5" />
-                <path d="m16 16 4 4" strokeWidth="1.5" />
-              </svg>
-            </button>
-          </form>}
+          {/* Upgraded Existing Smart Search Bar */}
+          {configuredNavigation?.search_visible !== false && (
+            <div ref={searchRef} className="relative min-w-0">
+              <form
+                action="/products"
+                role="search"
+                onSubmit={() => setSearchOpen(false)}
+                className="flex min-w-0 items-center"
+              >
+                <label className="sr-only" htmlFor="header-product-search">
+                  Search products
+                </label>
+                <div className="relative flex items-center">
+                  <input
+                    id="header-product-search"
+                    type="search"
+                    name="search"
+                    value={searchQuery}
+                    autoComplete="off"
+                    onFocus={() => setSearchOpen(true)}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setSearchOpen(true);
+                    }}
+                    placeholder="Search remedies…"
+                    className="h-9 w-28 rounded-lg border border-[#e4dfd3] bg-[#f2ede3]/75 pl-3 pr-9 text-sm text-[#1d211d] placeholder:text-[#6f736b] focus:border-[#1c4532] focus:bg-white focus:outline-none sm:w-48 lg:w-64"
+                  />
+                  <button
+                    type="submit"
+                    aria-label="Search products"
+                    className="absolute right-1 cursor-pointer rounded-md p-1.5 text-[#595e56] hover:bg-[#e4dfd3]/60 hover:text-[#1c4532]"
+                  >
+                    <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <circle cx="11" cy="11" r="7" strokeWidth="1.75" />
+                      <path d="m16 16 4 4" strokeWidth="1.75" />
+                    </svg>
+                  </button>
+                </div>
+              </form>
+
+              {showSearchDropdown && (
+                <div
+                  role="listbox"
+                  aria-label="Search suggestions"
+                  className="absolute right-0 top-full z-50 mt-2 w-72 overflow-hidden rounded-xl border border-[#e4dfd3] bg-[#faf8f4] shadow-xl sm:w-80"
+                >
+                  {searchMatches.length === 0 ? (
+                    <p className="px-4 py-5 text-center text-sm text-[#595e56]">
+                      No products found for &ldquo;{searchQuery.trim()}&rdquo;
+                    </p>
+                  ) : (
+                    <>
+                      <ul className="max-h-80 divide-y divide-[#e4dfd3] overflow-y-auto">
+                        {searchMatches.map((product) => {
+                          const thumb = product.images?.[0]?.url;
+                          return (
+                            <li key={product.id}>
+                              <Link
+                                href={`/product/${encodeURIComponent(product.slug)}`}
+                                onClick={() => {
+                                  setSearchOpen(false);
+                                  setSearchQuery('');
+                                }}
+                                className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-[#f2ede3]"
+                              >
+                                <div className="h-11 w-11 shrink-0 overflow-hidden rounded-lg border border-[#e4dfd3] bg-[#f2ede3]">
+                                  {thumb ? (
+                                    // eslint-disable-next-line @next/next/no-img-element
+                                    <img
+                                      src={thumb}
+                                      alt={product.name}
+                                      className="h-full w-full object-cover"
+                                    />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center text-[10px] text-[#7c7f77]">
+                                      RN
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-medium text-[#1d211d]">
+                                    {product.name}
+                                  </p>
+                                  <p className="font-mono-num mt-0.5 text-xs font-semibold text-[#1c4532]">
+                                    {formatPrice(product.price)}
+                                  </p>
+                                </div>
+                              </Link>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      <Link
+                        href={`/products?search=${encodeURIComponent(searchQuery.trim())}`}
+                        onClick={() => setSearchOpen(false)}
+                        className="block border-t border-[#e4dfd3] bg-[#f2ede3] px-4 py-2.5 text-center text-xs font-semibold text-[#1c4532] hover:bg-[#edf3ef]"
+                      >
+                        View all results for &ldquo;{searchQuery.trim()}&rdquo;
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Right side */}
           <div className="flex shrink-0 items-center gap-1">
-            {/* Account link */}
             <Link
               href="/account"
-              className="hidden sm:flex p-2 hover:bg-gray-50 rounded-full transition-colors"
+              className="hidden rounded-full p-2 transition-colors hover:bg-[#f2ede3] sm:flex"
               aria-label="Account"
             >
-              <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+              <svg className="h-6 w-6 text-[#1d211d]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.5}
+                  d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+                />
               </svg>
             </Link>
 
-            {/* Cart */}
             <Link
               href="/cart"
-              className="relative p-2 hover:bg-gray-50 rounded-full transition-colors"
+              className="relative rounded-full p-2 transition-colors hover:bg-[#f2ede3]"
               aria-label="Cart"
             >
-              <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+              <svg className="h-6 w-6 text-[#1d211d]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  strokeWidth={1.5}
+                  d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"
+                />
               </svg>
               {mounted && itemCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 w-5 h-5 bg-black text-white text-xs font-medium rounded-full flex items-center justify-center">
+                <span className="font-mono-num absolute -right-0.5 -top-0.5 flex h-5 w-5 items-center justify-center rounded-full bg-[#1c4532] text-xs font-semibold text-[#faf8f4]">
                   {itemCount > 9 ? '9+' : itemCount}
                 </span>
               )}
@@ -205,7 +505,6 @@ export default function HeaderMinimal({
       {/* Mobile Menu Overlay */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 md:hidden">
-          {/* Backdrop */}
           <button
             type="button"
             aria-label="Close menu"
@@ -213,101 +512,96 @@ export default function HeaderMinimal({
             onClick={() => setMenuOpen(false)}
           />
 
-          {/* Menu Panel */}
           <div
             id="storefront-mobile-navigation"
-            className="absolute top-0 left-0 bottom-0 w-72 max-w-[85vw] overflow-y-auto shadow-xl"
+            className="absolute bottom-0 left-0 top-0 w-72 max-w-[85vw] overflow-y-auto shadow-xl"
             style={{
-              backgroundColor: configuredNavigation?.mobile_menu_background ?? '#ffffff',
-              color: configuredNavigation?.mobile_menu_text ?? '#111827',
+              backgroundColor: mobileMenuBg,
+              color: mobileMenuText,
             }}
           >
-            <div className="h-14 flex items-center justify-between px-4 border-b border-gray-100">
-              <span className="font-semibold text-gray-900">Menu</span>
+            <div className="flex h-14 items-center justify-between border-b border-[#e4dfd3] px-4">
+              <span className="font-display text-xl font-semibold text-[#1c4532]">Menu</span>
               <button
                 type="button"
                 onClick={() => setMenuOpen(false)}
-                className="p-2 -mr-2"
+                className="-mr-2 p-2"
                 aria-label="Close menu"
               >
-                <svg className="w-6 h-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="h-6 w-6 text-gray-700" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M6 18L18 6M6 6l12 12" />
                 </svg>
               </button>
             </div>
 
             <nav aria-label="Mobile navigation" className="p-4">
-              {configuredNavigation ? (
-                <div className="space-y-1">
-                  {navigationItems.map((item) => (
-                    <Link
-                      key={item.key}
-                      href={item.href}
-                      onClick={() => setMenuOpen(false)}
-                      className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
-                      style={{ color: configuredNavigation?.mobile_menu_text ?? '#111827' }}
-                    >
-                      {item.label}
-                    </Link>
-                  ))}
-                </div>
-              ) : (
-                <>
-                  <div className="space-y-1">
-                    <Link
-                      href="/"
-                      onClick={() => setMenuOpen(false)}
-                      className="block px-3 py-2 text-sm font-medium text-gray-900 rounded-lg hover:bg-gray-50"
-                    >
-                      Home
-                    </Link>
-                    <Link
-                      href="/products"
-                      onClick={() => setMenuOpen(false)}
-                      className="block px-3 py-2 text-sm font-medium text-gray-900 rounded-lg hover:bg-gray-50"
-                    >
-                      All Products
-                    </Link>
-                  </div>
+              <div className="space-y-1">
+                <Link
+                  href="/"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                >
+                  Home
+                </Link>
+                <Link
+                  href="/products"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                >
+                  All Products
+                </Link>
+                <Link
+                  href="/products?filter=offers"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-[#1c4532] hover:bg-[#edf3ef]"
+                >
+                  Offers &amp; Deals
+                </Link>
+                <Link
+                  href="/contact"
+                  onClick={() => setMenuOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
+                >
+                  Contact Us
+                </Link>
+              </div>
 
-                  {categories.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-gray-100">
-                      <p className="px-3 text-xs font-medium text-gray-400 uppercase tracking-wider mb-2">
-                        Categories
-                      </p>
-                      <div className="space-y-1">
-                        {categories.map((cat) => (
-                          <Link
-                            key={cat.id}
-                            href={`/products?category=${cat.slug}`}
-                            onClick={() => setMenuOpen(false)}
-                            className="block px-3 py-2 text-sm text-gray-600 rounded-lg hover:bg-gray-50 hover:text-gray-900"
-                          >
-                            {cat.name}
-                          </Link>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </>
+              {activeCategories.length > 0 && (
+                <div className="mt-4 border-t border-gray-100 pt-4">
+                  <p className="mb-2 px-3 text-xs font-medium uppercase tracking-wider text-gray-400">
+                    Categories
+                  </p>
+                  <div className="space-y-1">
+                    {activeCategories.map((cat) => (
+                      <Link
+                        key={cat.id}
+                        href={`/products?category=${encodeURIComponent(cat.slug)}`}
+                        onClick={() => setMenuOpen(false)}
+                        className="block rounded-lg px-3 py-2 text-sm text-gray-600 hover:bg-gray-50 hover:text-gray-900"
+                      >
+                        {cat.name}
+                      </Link>
+                    ))}
+                  </div>
+                </div>
               )}
 
-              <div className="mt-4 pt-4 border-t border-gray-100">
+              <div className="mt-4 border-t border-gray-100 pt-4">
                 <Link
                   href="/account"
                   onClick={() => setMenuOpen(false)}
-                  className="block px-3 py-2 text-sm font-medium text-gray-900 rounded-lg hover:bg-gray-50"
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
                 >
                   My Account
                 </Link>
                 <Link
                   href="/cart"
                   onClick={() => setMenuOpen(false)}
-                  className="flex items-center justify-between px-3 py-2 text-sm font-medium text-gray-900 rounded-lg hover:bg-gray-50"
+                  className="flex items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-gray-900 hover:bg-gray-50"
                 >
                   <span>Cart</span>
                   {mounted && itemCount > 0 && (
-                    <span className="px-2 py-0.5 bg-black text-white text-xs rounded-full">
+                    <span className="font-mono-num rounded-full bg-[#1c4532] px-2 py-0.5 text-xs font-semibold text-[#faf8f4]">
                       {itemCount}
                     </span>
                   )}

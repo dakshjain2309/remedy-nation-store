@@ -82,8 +82,8 @@ type NavigationDestination = {
 type CategoryOption = { name: string; slug: string };
 
 const INPUT_CLASS =
-  'mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 outline-none focus:border-gray-700 focus:ring-1 focus:ring-gray-700';
-const LABEL_CLASS = 'block text-sm font-medium text-gray-700';
+  'mt-1 w-full rounded-lg border border-[#d9d4c7] bg-white px-3 py-2.5 text-sm text-[#171916] outline-none transition-colors focus:border-[#1c4532] focus:ring-1 focus:ring-[#1c4532]';
+const LABEL_CLASS = 'block text-[13px] font-medium text-[#2c312b]';
 const TYPE_LABELS: Record<SectionType, string> = {
   hero: 'Hero banner',
   promotion: 'Promotion banner',
@@ -96,6 +96,19 @@ const TYPE_LABELS: Record<SectionType, string> = {
   testimonials: 'Testimonials',
   faq: 'FAQs',
   category_showcase: 'Category showcase',
+};
+const TYPE_DESCRIPTIONS: Record<SectionType, string> = {
+  hero: 'Full-width headline banner with image and button',
+  promotion: 'Highlight an offer, festive sale, or launch',
+  poster: 'Single visual poster banner with link',
+  text: 'Editorial story, Vastu guidance, or intro copy',
+  featured_products: 'Showcase selected products from your catalog',
+  announcement: 'Slim banner strip for shipping or promo news',
+  image_text: 'Side-by-side photography and brand story',
+  trust_highlights: 'Key guarantees like authentic quality & support',
+  testimonials: 'Customer reviews and practitioner feedback',
+  faq: 'Expandable frequently asked questions',
+  category_showcase: 'Visual grid of your store categories',
 };
 const SECTION_TYPES: SectionType[] = [
   'hero', 'promotion', 'poster', 'text', 'featured_products',
@@ -142,6 +155,10 @@ export default function HomepageEditor({
   const [footerSettings, setFooterSettings] = useState(initialFooterSettings ?? DEFAULT_HOMEPAGE_FOOTER_SETTINGS);
   const [pages, setPages] = useState(initialPages ?? DEFAULT_INFORMATION_PAGES);
   const [activeTab, setActiveTab] = useState<'sections' | 'header' | 'theme' | 'pages' | 'footer'>('sections');
+  const [expandedKeys, setExpandedKeys] = useState<string[]>(() =>
+    initialSections[0]?.key ? [initialSections[0].key] : []
+  );
+  const [showSectionPicker, setShowSectionPicker] = useState(false);
   const changeRevision = useRef(0);
   const publishingRef = useRef(false);
   const [versionId, setVersionId] = useState(initialVersionId);
@@ -305,6 +322,14 @@ export default function HomepageEditor({
         break;
     }
     changeSections([...sections, section]);
+    setExpandedKeys((prev) => [...prev, section.key]);
+    setShowSectionPicker(false);
+  }
+
+  function toggleSectionExpanded(key: string) {
+    setExpandedKeys((prev) =>
+      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
+    );
   }
 
   function moveSection(index: number, offset: -1 | 1) {
@@ -407,55 +432,99 @@ export default function HomepageEditor({
 
   return (
     <div className="mt-6 space-y-6">
-      <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-gray-900">Draft status</h2>
-            <p className="mt-1 text-sm text-gray-600">
-              {isDraft
+      {/* Top Action & Status Bar */}
+      <section className="sticky top-0 z-20 rounded-xl border border-[#dfd9ca] bg-[#faf8f4]/95 p-4 backdrop-blur sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#464b44]">
+              <span className="font-semibold text-[#1c4532]">
+                {isDraft
                   ? isPublished
-                    ? 'This saved draft is currently live.'
-                    : 'Editing the current draft version.'
+                    ? 'Live Draft'
+                    : 'Draft Mode'
                   : versionId
-                  ? 'Starting from the published version. Saving creates a separate draft.'
-                  : 'No draft or published version exists yet. Start by adding a section.'}
+                    ? 'Published Copy'
+                    : 'New Homepage'}
+              </span>
+              <span aria-hidden="true" className="text-[#b8b09d]">·</span>
+              <span className={dirty ? 'font-medium text-[#92400e]' : 'text-[#5c615a]'}>
+                {dirty ? 'Unsaved changes' : 'All changes saved'}
+              </span>
+              <span aria-hidden="true" className="text-[#b8b09d]">·</span>
+              <span className="font-mono-num text-[#5c615a]">
+                {sections.length} {sections.length === 1 ? 'section' : 'sections'}
+              </span>
+            </div>
+            <p className="mt-0.5 text-[12px] text-[#5c615a]">
+              {isDraft
+                ? isPublished
+                  ? 'Changes stay in draft until you publish.'
+                  : 'Save your draft, preview the site, then publish when ready.'
+                : versionId
+                  ? 'Saving creates a fresh draft without affecting the live store.'
+                  : 'Add your first section below to begin building the storefront.'}
             </p>
-            {versionId && (
-              <p className="mt-2 break-all text-xs text-gray-500">
-                Version: {versionId}
-              </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {isDraft && versionId && (
+              <Link
+                href="/admin/content/homepage/preview"
+                className="inline-flex min-h-10 items-center rounded-lg border border-[#d9d4c7] bg-white px-4 py-2 text-[13px] font-medium text-[#171916] hover:bg-[#f3efe7] whitespace-nowrap shrink-0"
+              >
+                Preview
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={saveDraft}
+              disabled={isPending || publishing}
+              className="min-h-10 cursor-pointer rounded-lg border border-[#1c4532] bg-white px-4 py-2 text-[13px] font-semibold text-[#1c4532] hover:bg-[#edf3ef] disabled:cursor-wait disabled:opacity-60 whitespace-nowrap shrink-0"
+            >
+              {isPending && !publishing ? 'Saving…' : 'Save Draft'}
+            </button>
+            {isDraft && versionId && (
+              <button
+                type="button"
+                onClick={publishDraft}
+                disabled={isPending || publishing || dirty || isPublished}
+                className="min-h-10 cursor-pointer rounded-lg bg-[#1c4532] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
+              >
+                {publishing ? 'Publishing…' : isPublished ? 'Published' : 'Publish'}
+              </button>
             )}
           </div>
-          <span className={`rounded-full px-3 py-1 text-xs font-medium ${
-            dirty ? 'bg-amber-50 text-amber-800' : 'bg-gray-100 text-gray-700'
-          }`}>
-            {dirty ? 'Unsaved changes' : 'Saved state'}
-          </span>
         </div>
+
         {productsUnavailable && (
-          <p role="status" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+          <p role="status" className="mt-3 rounded-lg border border-[#b45309]/25 bg-[#fffbeb] px-3.5 py-2 text-[12px] text-[#92400e]">
             Product choices are temporarily unavailable. Other sections can still be edited.
           </p>
         )}
         {error && (
-          <p role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="mt-3 rounded-lg border border-[#b91c1c]/25 bg-[#fef2f2] px-3.5 py-2 text-[12px] font-medium text-[#b91c1c]">
             {error}
           </p>
         )}
         {success && (
-          <p role="status" className="mt-4 rounded-lg bg-green-50 p-3 text-sm text-green-700">
+          <p role="status" className="mt-3 rounded-lg border border-[#15803d]/25 bg-[#edf3ef] px-3.5 py-2 text-[12px] font-medium text-[#1c4532]">
             {success}
           </p>
         )}
       </section>
 
-      <div role="tablist" aria-label="Homepage editor settings" className="flex flex-wrap gap-2 border-b border-gray-200 pb-2">
+      {/* Segmented Navigation Tabs */}
+      <div
+        role="tablist"
+        aria-label="Homepage editor settings"
+        className="flex items-center gap-1 overflow-x-auto rounded-xl border border-[#e5e1d6] bg-[#f3efe7] p-1.5"
+      >
         {([
-          ['sections', 'Sections'],
+          ['sections', `Sections (${sections.length})`],
           ['header', 'Header'],
           ['theme', 'Theme'],
           ['pages', 'Pages'],
-          ['footer', 'Footer Settings'],
+          ['footer', 'Footer'],
         ] as const).map(([tab, label]) => (
           <button
             key={tab}
@@ -465,10 +534,10 @@ export default function HomepageEditor({
             aria-selected={activeTab === tab}
             aria-controls={`homepage-panel-${tab}`}
             onClick={() => setActiveTab(tab)}
-            className={`min-h-10 rounded-t-lg border-b-2 px-4 py-2 text-sm font-medium ${
+            className={`min-h-9 cursor-pointer rounded-lg px-4 py-1.5 text-[13px] font-medium transition-colors whitespace-nowrap shrink-0 ${
               activeTab === tab
-                ? 'border-gray-900 text-gray-900'
-                : 'border-transparent text-gray-600 hover:text-gray-900'
+                ? 'bg-white text-[#1c4532] shadow-sm'
+                : 'text-[#595e56] hover:text-[#1c4532]'
             }`}
           >
             {label}
@@ -485,15 +554,63 @@ export default function HomepageEditor({
         id="homepage-panel-theme"
         role="tabpanel"
         aria-labelledby="homepage-tab-theme"
-        className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6"
+        className="space-y-6 rounded-xl border border-[#e5e1d6] bg-white p-5 sm:p-6"
       >
-        <h2 id="theme-settings-heading" className="text-lg font-semibold text-gray-900">
-          Theme Settings
-        </h2>
-        <p className="mt-1 text-sm text-gray-600">
-          These validated colors, fonts, and layout values are saved with the homepage draft.
-        </p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div>
+          <h2 id="theme-settings-heading" className="text-lg font-semibold text-[#1c4532]">
+            Theme Settings
+          </h2>
+          <p className="mt-1 text-sm text-[#5c615a]">
+            Customize your storefront palette, typography, and spacing with instant preview.
+          </p>
+        </div>
+
+        {/* Live Storefront Palette Preview */}
+        <div
+          className="rounded-xl border border-[#e5e1d6] p-5 transition-colors"
+          style={{
+            backgroundColor: themeSettings.background_color,
+            color: themeSettings.text_color,
+            borderRadius: `${themeSettings.card_border_radius}px`,
+          }}
+        >
+          <p className="text-[11px] font-medium uppercase tracking-wider opacity-70">
+            Live style preview
+          </p>
+          <h3
+            className="mt-1 text-2xl font-semibold"
+            style={{ color: themeSettings.primary_color, fontFamily: themeSettings.heading_font }}
+          >
+            Remedy Nation Vastu Store
+          </h3>
+          <p className="mt-1.5 max-w-xl text-sm" style={{ fontFamily: themeSettings.body_font }}>
+            Authentic 3D Vastu remedies, copper strips, and harmonious home decor crafted for balanced spaces.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-3">
+            <span
+              className="inline-block px-5 py-2 text-sm font-semibold"
+              style={{
+                backgroundColor: themeSettings.button_color,
+                color: themeSettings.button_text_color,
+                borderRadius: `${themeSettings.border_radius}px`,
+              }}
+            >
+              Shop Collection
+            </span>
+            <span
+              className="inline-block border px-5 py-2 text-sm font-medium"
+              style={{
+                borderColor: themeSettings.secondary_color,
+                color: themeSettings.primary_color,
+                borderRadius: `${themeSettings.border_radius}px`,
+              }}
+            >
+              Learn More
+            </span>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {([
             ['primary_color', 'Primary color'],
             ['secondary_color', 'Secondary color'],
@@ -744,74 +861,152 @@ export default function HomepageEditor({
         role="tabpanel"
         aria-labelledby="homepage-tab-sections"
       >
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 id="homepage-sections-heading" className="text-lg font-semibold text-gray-900">
+            <h2 id="homepage-sections-heading" className="text-lg font-semibold text-[#1c4532]">
               Homepage sections
             </h2>
-            <p className="mt-1 text-sm text-gray-600">
-              Reorder sections and edit their content. Changes remain drafts until published.
+            <p className="mt-0.5 text-[13px] text-[#5c615a]">
+              Click any section header to expand and edit. Use arrows to reorder how sections appear on your storefront.
             </p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            {SECTION_TYPES.map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => addSection(type)}
-                disabled={sections.length >= 30}
-                className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                + {TYPE_LABELS[type]}
-              </button>
-            ))}
+          <div className="flex flex-wrap items-center gap-2">
+            {sections.length > 0 && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setExpandedKeys(sections.map((s) => s.key))}
+                  className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7] whitespace-nowrap"
+                >
+                  Expand all
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setExpandedKeys([])}
+                  className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7] whitespace-nowrap"
+                >
+                  Collapse all
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              onClick={() => setShowSectionPicker((v) => !v)}
+              disabled={sections.length >= 30}
+              className="min-h-9 cursor-pointer rounded-lg bg-[#1c4532] px-4 py-1.5 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-50 whitespace-nowrap"
+            >
+              {showSectionPicker ? 'Close picker' : '+ Add section'}
+            </button>
           </div>
         </div>
 
+        {/* Clean Section Picker Grid */}
+        {showSectionPicker && (
+          <div className="mt-4 rounded-xl border border-[#1c4532]/20 bg-[#faf8f4] p-4 sm:p-5">
+            <p className="text-[13px] font-semibold text-[#1c4532]">Choose a section type to add</p>
+            <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {SECTION_TYPES.map((type) => (
+                <button
+                  key={type}
+                  type="button"
+                  onClick={() => addSection(type)}
+                  disabled={sections.length >= 30}
+                  className="cursor-pointer rounded-lg border border-[#e5e1d6] bg-white p-3.5 text-left transition-colors hover:border-[#1c4532] hover:bg-[#edf3ef]/40 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <span className="block text-[13px] font-semibold text-[#171916]">
+                    {TYPE_LABELS[type]}
+                  </span>
+                  <span className="mt-0.5 block text-[12px] text-[#5c615a]">
+                    {TYPE_DESCRIPTIONS[type]}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         {sections.length === 0 ? (
-          <div className="mt-4 rounded-xl border border-dashed border-gray-300 bg-white p-8 text-center text-sm text-gray-600">
-            No sections yet. Add a section to begin your homepage draft.
+          <div className="mt-4 rounded-xl border border-dashed border-[#d9d4c7] bg-[#faf8f4] px-6 py-12 text-center">
+            <h3 className="text-[15px] font-semibold text-[#1c4532]">Your homepage is empty</h3>
+            <p className="mt-1 text-[13px] text-[#5c615a]">
+              Add a Hero banner or Featured products section to start building your storefront.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowSectionPicker(true)}
+              className="mt-4 min-h-10 cursor-pointer rounded-lg bg-[#1c4532] px-5 py-2 text-[13px] font-semibold text-white hover:bg-[#153526]"
+            >
+              + Add first section
+            </button>
           </div>
         ) : (
-          <div className="mt-4 space-y-4">
-            {sections.map((section, index) => (
-              <article key={section.key} className="rounded-xl border border-gray-200 bg-white">
-                <header className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-100 p-4 sm:px-5">
-                  <div className="flex min-w-0 items-center gap-3">
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gray-100 text-sm font-semibold text-gray-700">
+          <div className="mt-4 space-y-3">
+            {sections.map((section, index) => {
+              const isExpanded = expandedKeys.includes(section.key);
+              const headingPreview =
+                'heading' in section && typeof section.heading === 'string' && section.heading.trim()
+                  ? section.heading.trim()
+                  : '';
+              return (
+              <article
+                key={section.key}
+                className={`rounded-xl border bg-white transition-colors ${
+                  isExpanded ? 'border-[#1c4532]/35' : 'border-[#e5e1d6]'
+                }`}
+              >
+                <header className="flex flex-wrap items-center justify-between gap-3 p-3.5 sm:px-5">
+                  <button
+                    type="button"
+                    onClick={() => toggleSectionExpanded(section.key)}
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                    aria-expanded={isExpanded}
+                  >
+                    <span className="font-mono-num flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-[#f3efe7] text-[12px] font-semibold text-[#1c4532]">
                       {index + 1}
                     </span>
                     <div className="min-w-0">
-                      <h3 className="truncate font-semibold text-gray-900">
+                      <h3 className="truncate text-[14px] font-semibold text-[#171916]">
                         {TYPE_LABELS[section.type]}
+                        {!section.visible && (
+                          <span className="ml-2 text-[12px] font-normal text-[#92400e]">· Hidden</span>
+                        )}
                       </h3>
-                      <p className="truncate text-xs text-gray-500">{section.key}</p>
+                      <p className="truncate text-[12px] text-[#5c615a]">
+                        {headingPreview || TYPE_DESCRIPTIONS[section.type]}
+                      </p>
                     </div>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className="flex min-h-10 items-center gap-2 rounded-lg px-2 text-sm text-gray-700">
+                  </button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <label className="flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-[12px] text-[#464b44]">
                       <input
                         type="checkbox"
                         checked={section.visible}
                         onChange={(event) => updateSection(index, { visible: event.target.checked })}
-                        className="h-4 w-4 accent-gray-900"
+                        className="h-3.5 w-3.5 accent-[#1c4532]"
                       />
                       Visible
                     </label>
                     <button
                       type="button"
+                      onClick={() => toggleSectionExpanded(section.key)}
+                      className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] px-3 text-[12px] font-medium text-[#1c4532] hover:bg-[#f3efe7]"
+                    >
+                      {isExpanded ? 'Collapse' : 'Edit'}
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => duplicateSection(index)}
                       disabled={sections.length >= 30}
-                      className="min-h-10 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 disabled:opacity-40"
+                      className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] px-2.5 text-[12px] text-[#464b44] hover:bg-[#f3efe7] disabled:opacity-40"
                     >
-                      Duplicate
+                      Copy
                     </button>
                     <button
                       type="button"
                       onClick={() => moveSection(index, -1)}
                       disabled={index === 0}
                       aria-label={`Move ${TYPE_LABELS[section.type]} up`}
-                      className="min-h-10 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 disabled:opacity-40"
+                      className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] px-2.5 text-[12px] text-[#464b44] hover:bg-[#f3efe7] disabled:opacity-40"
                     >
                       ↑
                     </button>
@@ -820,21 +1015,22 @@ export default function HomepageEditor({
                       onClick={() => moveSection(index, 1)}
                       disabled={index === sections.length - 1}
                       aria-label={`Move ${TYPE_LABELS[section.type]} down`}
-                      className="min-h-10 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 disabled:opacity-40"
+                      className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] px-2.5 text-[12px] text-[#464b44] hover:bg-[#f3efe7] disabled:opacity-40"
                     >
                       ↓
                     </button>
                     <button
                       type="button"
                       onClick={() => changeSections(sections.filter((_, itemIndex) => itemIndex !== index))}
-                      className="min-h-10 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-700 hover:bg-red-50"
+                      className="min-h-9 cursor-pointer rounded-lg border border-[#b91c1c]/25 px-2.5 text-[12px] font-medium text-[#b91c1c] hover:bg-[#fef2f2]"
                     >
                       Remove
                     </button>
                   </div>
                 </header>
 
-                <div className="grid gap-4 p-4 sm:grid-cols-2 sm:p-5">
+                {isExpanded && (
+                <div className="grid gap-4 border-t border-[#efeae0] p-4 sm:grid-cols-2 sm:p-5">
                   {section.type !== 'promotion' && section.type !== 'poster' && (
                     <TextField
                       label="Heading"
@@ -998,19 +1194,21 @@ export default function HomepageEditor({
 
                   <TextField label="Carousel group (optional)" value={section.carousel_group ?? ''} maxLength={50} placeholder="e.g. homepage-banners (use same group for slides)" onChange={(carousel_group) => updateSection(index, { carousel_group })} />
                 </div>
+                )}
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>}
 
-      <div className="sticky bottom-0 z-10 -mx-4 border-t border-gray-200 bg-white/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-[#e5e1d6] bg-[#faf8f4]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
         <div className="flex flex-col gap-3 sm:flex-row">
           <button
             type="button"
             onClick={saveDraft}
             disabled={isPending || publishing}
-            className="min-h-12 w-full rounded-lg bg-gray-900 px-5 py-3 text-sm font-semibold text-white hover:bg-gray-700 disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+            className="min-h-11 w-full cursor-pointer rounded-lg border border-[#1c4532] bg-white px-5 py-2.5 text-sm font-semibold text-[#1c4532] hover:bg-[#edf3ef] disabled:cursor-wait disabled:opacity-60 sm:w-auto"
           >
             {isPending && !publishing ? 'Saving draft…' : 'Save Draft'}
           </button>
@@ -1020,7 +1218,7 @@ export default function HomepageEditor({
                 type="button"
                 onClick={publishDraft}
                 disabled={isPending || publishing || dirty || isPublished}
-                className="min-h-12 w-full rounded-lg bg-emerald-700 px-5 py-3 text-sm font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+                className="min-h-11 w-full cursor-pointer rounded-lg bg-[#1c4532] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
               >
                 {publishing
                   ? 'Publishing…'
@@ -1032,7 +1230,7 @@ export default function HomepageEditor({
               </button>
               <Link
                 href="/admin/content/homepage/preview"
-                className="inline-flex min-h-12 items-center justify-center rounded-lg border border-gray-300 bg-white px-5 py-3 text-sm font-semibold text-gray-700 hover:bg-gray-50"
+                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#d9d4c7] bg-white px-5 py-2.5 text-sm font-semibold text-[#464b44] hover:bg-[#f3efe7]"
               >
                 Preview Website
               </Link>

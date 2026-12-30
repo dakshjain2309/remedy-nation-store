@@ -49,8 +49,11 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
-  // Protect admin routes
-  if (request.nextUrl.pathname.startsWith('/dashboard')) {
+  // Protect admin and legacy dashboard routes
+  if (
+    request.nextUrl.pathname.startsWith('/admin') ||
+    request.nextUrl.pathname.startsWith('/dashboard')
+  ) {
     if (!user) {
       const url = request.nextUrl.clone();
       url.pathname = '/login';
@@ -67,19 +70,25 @@ export async function updateSession(request: NextRequest) {
 
     if (profile?.role !== 'admin') {
       const url = request.nextUrl.clone();
-      url.pathname = '/';
+      url.pathname = '/account';
+      url.search = '';
       return NextResponse.redirect(url);
     }
   }
 
-  // Protect account routes
-  if (request.nextUrl.pathname.startsWith('/account')) {
-    if (!user) {
-      const url = request.nextUrl.clone();
-      url.pathname = '/login';
-      url.searchParams.set('redirect', request.nextUrl.pathname);
-      return NextResponse.redirect(url);
-    }
+  // Protect customer account and checkout routes (cart stays accessible to guests)
+  const requiresCustomerAuth =
+    request.nextUrl.pathname.startsWith('/account') ||
+    request.nextUrl.pathname === '/checkout' ||
+    request.nextUrl.pathname.startsWith('/checkout/');
+
+  if (requiresCustomerAuth && !user) {
+    const url = request.nextUrl.clone();
+    const target = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+    url.pathname = '/login';
+    url.search = '';
+    url.searchParams.set('redirect', target);
+    return NextResponse.redirect(url);
   }
 
   return supabaseResponse;

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import {
   createProductWorkbook,
   parseProductWorkbook,
+  PRODUCT_IMPORT_BATCH_SIZE,
   ProductWorkbookValidationError,
   type ExportProduct,
   type ExistingProduct,
@@ -55,11 +56,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: 'Choose a supported workbook download.' }, { status: 400 });
     }
 
-    const [products, categories, images, variants] = await Promise.all([
+    const [products, categories, images, variants, erpMetaByProduct] = await Promise.all([
       fetchProducts(supabase),
       fetchCategories(supabase),
       fetchProductImages(supabase),
       fetchProductVariants(supabase),
+      fetchProductErpMeta(supabase),
     ]);
     const query = (searchParams.get('q') ?? '').trim().toLocaleLowerCase().slice(0, 100);
     const status = ['active', 'hidden'].includes(searchParams.get('status') ?? '')
@@ -77,19 +79,24 @@ export async function GET(request: Request) {
         .some((value) => value.toLocaleLowerCase().includes(query));
     });
 
-    const exportProducts: ExportProduct[] = filteredProducts.map((product) => ({
-      ...product,
-      images: (imagesByProduct.get(product.id) ?? []).map((image) => image.url),
-      variants: (variantsByProduct.get(product.id) ?? []).map((variant) => ({
-        id: variant.id,
-        name: variant.name,
-        sku: variant.sku,
-        price: variant.price,
-        stock_quantity: variant.stock_quantity,
-        attributes: parseAttributes(variant.attributes),
-        is_active: variant.is_active,
-      })),
-    }));
+    const exportProducts: ExportProduct[] = filteredProducts.map((product) => {
+      const meta = erpMetaByProduct.get(product.id);
+      return {
+        ...product,
+        hsn_code: meta?.hsn_code ?? '',
+        tax_rate: meta?.gst_rate ?? null,
+        images: (imagesByProduct.get(product.id) ?? []).map((image) => image.url),
+        variants: (variantsByProduct.get(product.id) ?? []).map((variant) => ({
+          id: variant.id,
+          name: variant.name,
+          sku: variant.sku,
+          price: variant.price,
+          stock_quantity: variant.stock_quantity,
+          attributes: parseAttributes(variant.attributes),
+          is_active: variant.is_active,
+        })),
+      };
+    });
     const buffer = await createProductWorkbook(exportProducts, categoryById);
     return workbookResponse(buffer, 'remedy-nation-products-export.xlsx');
   } catch (error) {
@@ -150,31 +157,82 @@ export async function POST(request: Request) {
       }, { status: 422 });
     }
 
-    const { data, error } = await supabase.rpc('admin_import_products', {
-      p_rows: preview.payload,
+    const erpMetaByRowNumber = new Map<number, { hsn_code?: string; gst_rate?: number }>();
+    const rpcRows = preview.payload.map((row) => {
+      const { hsn_code, tax_rate, ...productFields } = row.fields;
+      const patch: { hsn_code?: string; gst_rate?: number } = {};
+      if (typeof hsn_code === 'string' && hsn_code.trim()) {
+        patch.hsn_code = hsn_code.trim();
+      }
+      if (typeof tax_rate === 'number' && Number.isFinite(tax_rate)) {
+        patch.gst_rate = tax_rate;
+      }
+      if (Object.keys(patch).length > 0) {
+        erpMetaByRowNumber.set(row.row_number, patch);
+      }
+      return {
+        ...row,
+        fields: productFields,
+      };
     });
-    if (error) {
-      return NextResponse.json({
-        error: `Import was rolled back: ${error.message}`,
-        totalRows: preview.totalRows,
-        failedRows: preview.totalRows,
-        created: 0,
-        updated: 0,
-      }, { status: 409 });
-    }
-    if (!Array.isArray(data) || data.length !== preview.totalRows) {
-      return NextResponse.json({
-        error: 'Import may have completed, but the server could not verify its result. Refresh the product catalog before retrying.',
-      }, { status: 500 });
+
+    const results: Array<{ operation?: string; row_number?: number; product_id?: string }> = [];
+    let processedRows = 0;
+
+    for (let start = 0; start < rpcRows.length; start += PRODUCT_IMPORT_BATCH_SIZE) {
+      const batch = rpcRows.slice(start, start + PRODUCT_IMPORT_BATCH_SIZE);
+      const { data, error } = await supabase.rpc('admin_import_products', {
+        p_rows: batch,
+      });
+      if (error) {
+        const partialNote =
+          processedRows > 0
+            ? ` (${processedRows} earlier rows from previous batches were already saved.)`
+            : '';
+        return NextResponse.json({
+          error: `Import stopped on batch ${Math.floor(start / PRODUCT_IMPORT_BATCH_SIZE) + 1}: ${error.message}${partialNote}`,
+          totalRows: preview.totalRows,
+          failedRows: preview.totalRows - processedRows,
+          created: results.filter((r) => r.operation === 'created').length,
+          updated: results.filter((r) => r.operation === 'updated').length,
+        }, { status: 409 });
+      }
+      if (!Array.isArray(data) || data.length !== batch.length) {
+        return NextResponse.json({
+          error: 'Import may have completed, but the server could not verify a batch result. Refresh the product catalog before retrying.',
+        }, { status: 500 });
+      }
+      results.push(
+        ...(data as Array<{ operation?: string; row_number?: number; product_id?: string }>)
+      );
+      processedRows += batch.length;
     }
 
-    const results = data as Array<{ operation?: string; row_number?: number }>;
     const created = results.filter((result) => result.operation === 'created').length;
     const updated = results.filter((result) => result.operation === 'updated').length;
     if (created + updated !== preview.totalRows) {
       return NextResponse.json({
         error: 'Import may have completed, but its counts were inconsistent. Refresh the product catalog before retrying.',
       }, { status: 500 });
+    }
+
+    let warning: string | undefined;
+    if (erpMetaByRowNumber.size > 0) {
+      const erpUpdates = results.flatMap((result) => {
+        if (typeof result.row_number !== 'number' || typeof result.product_id !== 'string') return [];
+        const patch = erpMetaByRowNumber.get(result.row_number);
+        return patch ? [{ product_id: result.product_id, ...patch }] : [];
+      });
+      if (erpUpdates.length > 0) {
+        const { error: metaError } = await supabase
+          .from('erp_product_inventory')
+          .upsert(erpUpdates, { onConflict: 'product_id' });
+        if (metaError) {
+          warning = isMissingRelationError(metaError)
+            ? 'Products were imported, but HSN codes and tax rates were not saved because the ERP database migration has not been applied yet.'
+            : `Products were imported, but some HSN codes / tax rates could not be saved: ${metaError.message}`;
+        }
+      }
     }
 
     revalidatePath('/admin/products');
@@ -188,6 +246,7 @@ export async function POST(request: Request) {
       updated,
       failedRows: 0,
       results,
+      ...(warning ? { warning } : {}),
     });
   } catch (error) {
     return handleRouteError(error);
@@ -243,6 +302,40 @@ async function fetchProductVariants(supabase: Awaited<ReturnType<typeof requireS
     variants.push(...page);
     if (page.length < PAGE_SIZE) return variants;
   }
+}
+
+async function fetchProductErpMeta(supabase: Awaited<ReturnType<typeof requireStoreAdmin>>) {
+  const map = new Map<string, { hsn_code: string | null; gst_rate: number | null }>();
+  for (let start = 0; ; start += PAGE_SIZE) {
+    const { data, error } = await supabase
+      .from('erp_product_inventory')
+      .select('product_id, hsn_code, gst_rate')
+      .range(start, start + PAGE_SIZE - 1);
+    if (error) {
+      if (isMissingRelationError(error)) return map;
+      throw new Error(`Unable to load HSN codes and tax rates: ${error.message}`);
+    }
+    const page = (data ?? []) as Array<{
+      product_id: string;
+      hsn_code: string | null;
+      gst_rate: number | string | null;
+    }>;
+    for (const row of page) {
+      map.set(row.product_id, {
+        hsn_code: row.hsn_code,
+        gst_rate: row.gst_rate !== null && row.gst_rate !== undefined ? Number(row.gst_rate) : null,
+      });
+    }
+    if (page.length < PAGE_SIZE) return map;
+  }
+}
+
+function isMissingRelationError(error: { code?: string; message?: string }) {
+  return (
+    error.code === '42P01' ||
+    error.code === 'PGRST205' ||
+    /does not exist|schema cache/i.test(error.message ?? '')
+  );
 }
 
 function workbookResponse(buffer: Buffer, filename: string) {

@@ -1,6 +1,18 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { cookies } from 'next/headers';
 
+function isValidSupabaseHttpUrl(url: string): boolean {
+  if (!url || url === 'https://placeholder.supabase.co' || /placeholder|your_supabase/i.test(url)) {
+    return false;
+  }
+  try {
+    const parsed = new URL(url);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
 function isDemoMode(): boolean {
   const url = (process.env.NEXT_PUBLIC_SUPABASE_URL || '')
     .trim()
@@ -11,13 +23,11 @@ function isDemoMode(): boolean {
     .replace(/\\n/g, '')
     .replace(/\n/g, '');
 
-  const urlLooksPlaceholder =
-    !url || url === 'https://placeholder.supabase.co' || url.includes('placeholder');
   const anonKeyLooksPlaceholder =
-    !anonKey || anonKey === 'anon_placeholder' || anonKey.includes('placeholder');
+    !anonKey || anonKey === 'anon_placeholder' || /placeholder|your_supabase/i.test(anonKey);
 
-  // Treat any missing/placeholder config as demo mode so SSG/SSR never crashes on misconfigured envs.
-  return urlLooksPlaceholder || anonKeyLooksPlaceholder;
+  // Treat any missing/invalid/placeholder config as demo mode so SSG/SSR never crashes on misconfigured envs.
+  return !isValidSupabaseHttpUrl(url) || anonKeyLooksPlaceholder;
 }
 
 // Create a chainable mock query builder
@@ -60,6 +70,7 @@ export async function createClient() {
         getUser: async () => ({ data: { user: null }, error: null }),
       },
       from: () => createMockQueryBuilder(),
+      rpc: async () => ({ data: null, error: { message: 'Demo mode - RPC unavailable' } }),
     } as any;
   }
 
@@ -96,13 +107,11 @@ export async function createServiceClient() {
     .trim()
     .replace(/\\n/g, '')
     .replace(/\n/g, '');
-  const urlLooksPlaceholder =
-    !url || url === 'https://placeholder.supabase.co' || url.includes('placeholder');
   const serviceKeyLooksPlaceholder =
-    !serviceRoleKey || serviceRoleKey === 'service_role_placeholder' || serviceRoleKey.includes('placeholder');
+    !serviceRoleKey || serviceRoleKey === 'service_role_placeholder' || /placeholder|your_supabase/i.test(serviceRoleKey);
 
   // In demo mode, return a mock client
-  if (urlLooksPlaceholder || serviceKeyLooksPlaceholder) {
+  if (!isValidSupabaseHttpUrl(url) || serviceKeyLooksPlaceholder) {
     return {
       from: () => createMockQueryBuilder(),
     } as any;

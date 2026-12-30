@@ -115,9 +115,9 @@ export default function HomePage() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4">
             {[...Array(8)].map((_, index) => (
               <div key={index} className="animate-pulse">
-                <div className="mb-3 aspect-square rounded-lg bg-gray-200" />
-                <div className="mb-2 h-4 w-3/4 rounded bg-gray-200" />
-                <div className="h-4 w-1/4 rounded bg-gray-200" />
+                <div className="mb-3 aspect-square rounded-lg bg-[#e4dfd3]" />
+                <div className="mb-2 h-4 w-3/4 rounded bg-[#e4dfd3]" />
+                <div className="h-4 w-1/4 rounded bg-[#e4dfd3]" />
               </div>
             ))}
           </div>
@@ -160,7 +160,7 @@ export default function HomePage() {
                   aria-label={`View ${product.name}`}
                   className="block focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-gray-900"
                 >
-                  <div className="relative mb-3 aspect-square overflow-hidden rounded-lg bg-gray-100">
+                  <div className="relative mb-3 aspect-square overflow-hidden rounded-lg border border-[#e4dfd3] bg-[#f2ede3]">
                     {product.images?.[0] ? (
                       <Image
                         src={product.images[0].url}
@@ -171,7 +171,7 @@ export default function HomePage() {
                         className="object-cover transition-transform duration-300 group-hover:scale-105"
                       />
                     ) : (
-                      <div className="flex h-full w-full items-center justify-center text-gray-300">
+                      <div className="flex h-full w-full items-center justify-center text-[#b8b09e]">
                         <svg
                           className="h-12 w-12"
                           fill="none"
@@ -188,15 +188,15 @@ export default function HomePage() {
                       </div>
                     )}
                   </div>
-                  <h2 className="truncate text-sm font-medium text-gray-900 hover:text-gray-600">
+                  <h2 className="truncate text-sm font-medium text-[#1d211d] group-hover:text-[#1c4532]">
                     {product.name}
                   </h2>
                   <div className="mt-1 flex items-center gap-2">
-                    <span className="text-sm font-semibold text-gray-900">
+                    <span className="font-mono-num text-sm font-semibold text-[#1c4532]">
                       {formatPrice(product.price)}
                     </span>
                     {product.compare_at_price && (
-                      <span className="text-xs text-gray-400 line-through">
+                      <span className="font-mono-num text-xs text-[#7c7f77] line-through">
                         {formatPrice(product.compare_at_price)}
                       </span>
                     )}
@@ -209,7 +209,7 @@ export default function HomePage() {
             ))}
           </div>
           {activeProducts.length === 0 && (
-            <p className="py-20 text-center text-gray-500">No products available</p>
+            <p className="py-20 text-center text-[#595e56]">No products available</p>
           )}
           </div>
         )}

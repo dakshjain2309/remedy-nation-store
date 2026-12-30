@@ -1,4 +1,3 @@
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import {
@@ -6,6 +5,7 @@ import {
   parseHomepageDocument,
 } from '@/lib/cms/homepage-document';
 import { isAllowedSupabaseUrl } from '@/lib/supabase/url';
+import { getLiveStoreOrigin } from '@/lib/live-store';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -48,30 +48,51 @@ function response(
 
 export async function GET() {
   try {
-    let bindings: Record<string, unknown> = {};
-    try {
-      const context = await getCloudflareContext({ async: true });
-      bindings = context.env as unknown as Record<string, unknown>;
-    } catch {
-      // Local Next.js development may not provide Cloudflare bindings.
-    }
-
-    const url = String(
-      bindings.NEXT_PUBLIC_SUPABASE_URL ||
-      process.env.NEXT_PUBLIC_SUPABASE_URL ||
-      ''
-    ).trim();
-    const anonKey = String(
-      bindings.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-      ''
-    ).trim();
+    const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+    const anonKey = String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
 
     if (
       !isAllowedSupabaseUrl(url) ||
       !anonKey ||
       anonKey.includes('placeholder')
     ) {
+      const liveOrigin = getLiveStoreOrigin();
+      if (liveOrigin) {
+        try {
+          const upstream = await fetch(`${liveOrigin}/api/cms/homepage`, {
+            cache: 'no-store',
+            signal: AbortSignal.timeout(8000),
+          });
+          if (upstream.ok) {
+            const payload = await upstream.json() as PublishedPage;
+            const parsedDoc = parseHomepageDocument(payload?.document);
+            if (parsedDoc) {
+              const allowedMediaIds = new Set(getVisibleSectionMediaIds(parsedDoc));
+              const safeMedia = Array.isArray(payload?.media)
+                ? payload.media.filter((value): value is Record<string, unknown> => {
+                    if (!isRecord(value)) return false;
+                    return (
+                      typeof value.id === 'string' &&
+                      UUID_PATTERN.test(value.id) &&
+                      allowedMediaIds.has(value.id) &&
+                      typeof value.content_type === 'string' &&
+                      CONTENT_TYPES.has(value.content_type)
+                    );
+                  }).map((item) => ({
+                    id: String(item.id),
+                    url: `/api/cms/media/${item.id}`,
+                    content_type: String(item.content_type),
+                    byte_size: typeof item.byte_size === 'number' ? item.byte_size : 0,
+                    alt_text: typeof item.alt_text === 'string' ? item.alt_text : '',
+                  }))
+                : [];
+              return response({ document: parsedDoc, media: safeMedia });
+            }
+          }
+        } catch (err) {
+          console.warn('Live homepage CMS proxy unavailable:', err);
+        }
+      }
       return response({ document: null, media: [] });
     }
 
