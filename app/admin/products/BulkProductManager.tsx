@@ -8,6 +8,8 @@ type ImportResult = {
   totalRows: number;
   created: number;
   updated: number;
+  categoriesCreated?: number;
+  createdCategoryNames?: string[];
   failedRows: number;
   warning?: string;
 };
@@ -21,6 +23,7 @@ export default function BulkProductManager() {
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
+  const [autoCreateCategories, setAutoCreateCategories] = useState(true);
 
   const exportParams = new URLSearchParams({ download: 'export' });
   if (search.trim()) exportParams.set('q', search.trim());
@@ -40,6 +43,7 @@ export default function BulkProductManager() {
       const body = new FormData();
       body.set('mode', mode);
       body.set('file', file);
+      body.set('autoCreateCategories', autoCreateCategories ? 'true' : 'false');
       const response = await fetch('/api/admin/products/bulk', { method: 'POST', body });
       const data: {
         error?: string;
@@ -48,6 +52,8 @@ export default function BulkProductManager() {
         totalRows?: number;
         created?: number;
         updated?: number;
+        categoriesCreated?: number;
+        createdCategoryNames?: string[];
         failedRows?: number;
         warning?: string;
       } = await response.json();
@@ -74,6 +80,8 @@ export default function BulkProductManager() {
           totalRows: data.totalRows ?? 0,
           created: data.created ?? 0,
           updated: data.updated ?? 0,
+          categoriesCreated: data.categoriesCreated ?? 0,
+          createdCategoryNames: data.createdCategoryNames ?? [],
           failedRows: data.failedRows ?? 0,
           warning: data.warning,
         });
@@ -165,6 +173,20 @@ export default function BulkProductManager() {
             className="mt-1 block min-h-10 w-full rounded-lg border border-[#e5e5e0] bg-white px-3 py-2 text-[13px] font-normal text-[#171916] dark:border-[#2a2f2c] dark:bg-[#111312] dark:text-[#f1f2ee]"
           />
         </label>
+        <label className="mt-3 flex items-center gap-2 text-[13px] text-[#171916] dark:text-[#f1f2ee] cursor-pointer">
+          <input
+            type="checkbox"
+            checked={autoCreateCategories}
+            onChange={(event) => {
+              setAutoCreateCategories(event.currentTarget.checked);
+              setPreview(null);
+              setConfirming(false);
+              setError('');
+            }}
+            className="h-4 w-4 accent-[#1c4532]"
+          />
+          <span>Auto-create missing categories from Category slug</span>
+        </label>
         <button
           type="button"
           disabled={busy || !file}
@@ -189,6 +211,11 @@ export default function BulkProductManager() {
             }`}
           >
             {result.success ? 'Imported' : 'Import rolled back'} {result.totalRows} rows: {result.created} created, {result.updated} updated, {result.failedRows} failed.
+            {result.success && (result.categoriesCreated ?? 0) > 0 && (
+              <span className="mt-1 block text-[12px]">
+                Created {result.categoriesCreated} new {result.categoriesCreated === 1 ? 'category' : 'categories'}: {result.createdCategoryNames?.join(', ')}.
+              </span>
+            )}
             {result.warning && (
               <span className="mt-1.5 block text-[12px] text-[#9a6309] dark:text-[#fbbf24]">
                 {result.warning}
@@ -208,6 +235,12 @@ export default function BulkProductManager() {
               <PreviewCount label="Updates" value={preview.updatedProducts} />
               <PreviewCount label="Issues" value={preview.conflictingRows + preview.invalidRows} />
             </dl>
+            {preview.newCategories?.length > 0 && (
+              <p className="mt-3 rounded-lg border border-[#c8a052]/30 bg-[#fbf8f1] p-2.5 text-[12px] text-[#6d521a] dark:border-[#c8a052]/30 dark:bg-[#231f16] dark:text-[#e6c982]">
+                Will create {preview.newCategories.length} new {preview.newCategories.length === 1 ? 'category' : 'categories'}:{' '}
+                {preview.newCategories.map((category) => category.name).join(', ')}.
+              </p>
+            )}
             <div className="mt-4 max-h-72 overflow-auto rounded-lg border border-[#e5e5e0] dark:border-[#2a2f2c]">
               <table className="w-full min-w-[500px] text-left text-[13px]">
                 <thead className="sticky top-0 border-b border-[#e5e5e0] bg-[#f6f6f4] text-[12px] font-medium text-[#5c615a] dark:border-[#2a2f2c] dark:bg-[#212522] dark:text-[#9aa097]">

@@ -80,10 +80,16 @@ export type ImportVariant = {
   is_active?: boolean;
 };
 
+export type PendingCategory = {
+  slug: string;
+  name: string;
+};
+
 export type PreparedImportRow = {
   row_number: number;
   target_product_id: string | null;
   sku_key: string | null;
+  category_slug?: string | null;
   fields: ProductImportFields;
 };
 
@@ -92,6 +98,7 @@ export type ImportPreviewRow = {
   action: 'create' | 'update' | 'conflict' | 'invalid';
   name: string;
   sku: string;
+  newCategorySlug?: string;
   errors: string[];
   prepared?: PreparedImportRow;
 };
@@ -103,8 +110,13 @@ export type ImportPreview = {
   updatedProducts: number;
   conflictingRows: number;
   invalidRows: number;
+  newCategories: PendingCategory[];
   ready: boolean;
   payload: PreparedImportRow[];
+};
+
+export type ParseProductWorkbookOptions = {
+  autoCreateCategories?: boolean;
 };
 
 export type ExportProduct = {
@@ -174,11 +186,11 @@ export async function createProductWorkbook(
     ['Use the Products sheet. Keep headers unchanged and upload an .xlsx workbook.'],
     ['Blank cells on existing products preserve their current values.'],
     ['For new products, Name, Slug, Price, and Stock quantity are required.'],
-    ['Use Category slug from the existing categories list. Leave blank for Uncategorized.'],
+    ['Use Category slug from the existing categories list, or enter a new slug to auto-create it when enabled. Leave blank for Uncategorized.'],
     ['Separate Image URLs with line breaks; URLs must use HTTPS. Use [] to remove all product images.'],
     ['Variants JSON contains variant objects with name, sku, price, stock_quantity, attributes, and is_active.'],
     ['Variant rows are upserted; omitted variants are preserved. Set is_active to false to disable a variant.'],
-    ['Product ID or SKU identifies an existing product. Duplicate or conflicting matches are rejected.'],
+    ['Product ID (UUID) or SKU identifies an existing product. Custom non-UUID Product IDs are treated as new-product references.'],
     ['HSN code accepts optional 2 to 10 digit Indian HSN/SAC codes (stored in ERP product metadata).'],
     ['Tax rate (%) accepts optional GST rates from 0 to 100 (e.g. 0, 5, 12, 18, 28) used automatically in GST invoicing.'],
   ]);
@@ -192,8 +204,10 @@ export async function parseProductWorkbook(
   input: ArrayBuffer,
   existingProducts: ExistingProduct[],
   categories: ImportCategory[],
-  existingVariants: ExistingVariant[] = []
+  existingVariants: ExistingVariant[] = [],
+  options: ParseProductWorkbookOptions = {}
 ): Promise<ImportPreview> {
+  const autoCreateCategories = Boolean(options.autoCreateCategories);
   const workbook = new ExcelJS.Workbook();
   try {
     await workbook.xlsx.load(input);
@@ -223,6 +237,7 @@ export async function parseProductWorkbook(
   const seenIds = new Set<string>();
   const seenSkus = new Set<string>();
   const seenSlugs = new Set<string>();
+  const pendingCategories = new Map<string, PendingCategory>();
   const categoryBySlug = new Map(categories.map((category) => [category.slug.toLocaleLowerCase(), category]));
   const productById = new Map(existingProducts.map((product) => [product.id.toLowerCase(), product]));
   const productsBySku = groupProducts(existingProducts, (product) => product.sku);
@@ -234,6 +249,7 @@ export async function parseProductWorkbook(
     if (isEmptyRow(worksheetRow, headers)) continue;
     totalRows += 1;
     const errors: string[] = [];
+    const failedHeaders = new Set<string>();
     let action: ImportPreviewRow['action'] = 'invalid';
     const values = new Map<string, unknown>();
 
@@ -241,14 +257,31 @@ export async function parseProductWorkbook(
       try {
         values.set(header, readCellValue(worksheetRow.getCell(column)));
       } catch (error) {
+        failedHeaders.add(header);
+        values.set(header, '');
         errors.push(`${header}: ${errorMessage(error)}`);
       }
     }
 
-    const productId = readText(values.get('Product ID'), 'Product ID', errors, { allowBlank: true });
-    const sku = readText(values.get('SKU'), 'SKU', errors, { allowBlank: true, maxLength: 200 });
-    const slug = readText(values.get('Slug'), 'Slug', errors, { allowBlank: true, maxLength: 200 });
-    const productName = readText(values.get('Name'), 'Name', errors, { allowBlank: true, maxLength: 200 });
+    const productId = readText(values.get('Product ID'), 'Product ID', errors, {
+      allowBlank: true,
+      skipTypeError: failedHeaders.has('Product ID'),
+    });
+    const sku = readText(values.get('SKU'), 'SKU', errors, {
+      allowBlank: true,
+      maxLength: 200,
+      skipTypeError: failedHeaders.has('SKU'),
+    });
+    const slug = readText(values.get('Slug'), 'Slug', errors, {
+      allowBlank: true,
+      maxLength: 200,
+      skipTypeError: failedHeaders.has('Slug'),
+    });
+    const productName = readText(values.get('Name'), 'Name', errors, {
+      allowBlank: true,
+      maxLength: 200,
+      skipTypeError: failedHeaders.has('Name'),
+    });
     const existing = resolveExistingProduct({
       productId,
       sku,
@@ -264,12 +297,23 @@ export async function parseProductWorkbook(
         ? 'update'
         : 'create';
 
-    const fields = readFields({
+    const { fields, newCategorySlug } = readFields({
       values,
+      failedHeaders,
       categoryBySlug,
+      autoCreateCategories,
       isNew: !existing,
       errors,
     });
+    if (newCategorySlug) {
+      const key = newCategorySlug.toLowerCase();
+      if (!pendingCategories.has(key)) {
+        pendingCategories.set(key, {
+          slug: key,
+          name: categoryNameFromSlug(key),
+        });
+      }
+    }
     validateVariantMatches(fields.variants, existing?.id, existingVariants, errors);
 
     const identityKey = existing?.id.toLowerCase() || (sku ? `sku:${sku.toLocaleLowerCase()}` : '');
@@ -298,6 +342,7 @@ export async function parseProductWorkbook(
           row_number: rowNumber,
           target_product_id: existing?.id ?? null,
           sku_key: sku || null,
+          ...(newCategorySlug ? { category_slug: newCategorySlug.toLowerCase() } : {}),
           fields,
         }
       : undefined;
@@ -306,6 +351,7 @@ export async function parseProductWorkbook(
       action,
       name: productName,
       sku,
+      ...(newCategorySlug ? { newCategorySlug: newCategorySlug.toLowerCase() } : {}),
       errors,
       prepared,
     });
@@ -328,6 +374,7 @@ export async function parseProductWorkbook(
     updatedProducts,
     conflictingRows,
     invalidRows,
+    newCategories: [...pendingCategories.values()],
     ready: totalRows > 0 && conflictingRows === 0 && invalidRows === 0,
     payload,
   };
@@ -353,24 +400,60 @@ function readHeaders(sheet: ExcelJS.Worksheet) {
 
 function isEmptyRow(row: ExcelJS.Row, headers: Array<[string, number]>) {
   return headers.every(([, column]) => {
-    const value = row.getCell(column).value;
-    return value === null || value === undefined || value === '';
+    try {
+      const value = readCellValue(row.getCell(column));
+      return value === '' || value === null || value === undefined;
+    } catch {
+      return false;
+    }
   });
 }
 
 function readCellValue(cell: ExcelJS.Cell): unknown {
-  const value = cell.value;
+  return unwrapExcelValue(cell.value);
+}
+
+function unwrapExcelValue(value: unknown): unknown {
   if (value === null || value === undefined) return '';
-  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return value;
-  throw new Error('Formulas, dates, and rich-text values are not accepted.');
+  if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+    return value;
+  }
+  if (value instanceof Date) {
+    throw new Error('Date values are not accepted. Use plain text or numbers.');
+  }
+  if (typeof value === 'object') {
+    const record = value as Record<string, unknown>;
+    if (Array.isArray(record.richText)) {
+      return record.richText
+        .map((part) => (isRecord(part) && typeof part.text === 'string' ? part.text : ''))
+        .join('');
+    }
+    if ('hyperlink' in record && 'text' in record) {
+      return unwrapExcelValue(record.text);
+    }
+    if ('formula' in record || 'sharedFormula' in record) {
+      if (!('result' in record) || record.result === undefined || record.result === null) {
+        return '';
+      }
+      if (isRecord(record.result) && 'error' in record.result) {
+        throw new Error('Formula cell contains an error value. Paste plain values instead.');
+      }
+      return unwrapExcelValue(record.result);
+    }
+    if ('error' in record) {
+      throw new Error('Spreadsheet error value is not accepted.');
+    }
+  }
+  throw new Error('Unsupported cell value. Paste plain text or numbers.');
 }
 
 function readText(
   value: unknown,
   label: string,
   errors: string[],
-  options: { allowBlank?: boolean; maxLength?: number } = {}
+  options: { allowBlank?: boolean; maxLength?: number; skipTypeError?: boolean } = {}
 ) {
+  if (options.skipTypeError) return '';
   if (value === '' && options.allowBlank) return '';
   if (typeof value !== 'string') {
     errors.push(`${label} must be text.`);
@@ -382,6 +465,24 @@ function readText(
     errors.push(`${label} must be ${options.maxLength} characters or fewer.`);
   }
   return text;
+}
+
+function normalizeCategorySlug(raw: string): string {
+  return raw
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_]+/g, '-')
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function categoryNameFromSlug(slug: string): string {
+  return slug
+    .split('-')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
 }
 
 function resolveExistingProduct({
@@ -402,14 +503,13 @@ function resolveExistingProduct({
   errors: string[];
 }) {
   let productByIdMatch: ExistingProduct | undefined;
-  if (productId) {
-    if (!UUID_PATTERN.test(productId)) {
-      errors.push('Product ID must be a valid UUID.');
-    } else {
-      productByIdMatch = productById.get(productId.toLowerCase());
-      if (!productByIdMatch) errors.push('Product ID does not match an existing product.');
-    }
+  if (productId && UUID_PATTERN.test(productId)) {
+    productByIdMatch = productById.get(productId.toLowerCase());
+    if (!productByIdMatch) errors.push('Product ID does not match an existing product.');
   }
+  // Non-UUID Product IDs (e.g. external codes like RN-IR-STD1) are treated as
+  // catalog reference codes rather than database UUIDs so new products can be
+  // imported cleanly and existing ones still match by SKU.
 
   let skuMatch: ExistingProduct | undefined;
   if (sku) {
@@ -434,22 +534,43 @@ function resolveExistingProduct({
 
 function readFields({
   values,
+  failedHeaders,
   categoryBySlug,
+  autoCreateCategories,
   isNew,
   errors,
 }: {
   values: Map<string, unknown>;
+  failedHeaders: Set<string>;
   categoryBySlug: Map<string, ImportCategory>;
+  autoCreateCategories: boolean;
   isNew: boolean;
   errors: string[];
-}): ProductImportFields {
+}): { fields: ProductImportFields; newCategorySlug?: string } {
   const fields: ProductImportFields = {};
-  const name = readText(values.get('Name'), 'Name', errors, { allowBlank: true, maxLength: 200 });
-  const sku = readText(values.get('SKU'), 'SKU', errors, { allowBlank: true, maxLength: 200 });
-  const slug = readText(values.get('Slug'), 'Slug', errors, { allowBlank: true, maxLength: 200 });
-  const description = readText(values.get('Description'), 'Description', errors, { allowBlank: true, maxLength: 10000 });
-  const hsnCode = readHsnCode(values.get('HSN code'), errors);
-  const taxRate = readTaxRate(values.get('Tax rate (%)'), errors);
+  let newCategorySlug: string | undefined;
+  const name = readText(values.get('Name'), 'Name', errors, {
+    allowBlank: true,
+    maxLength: 200,
+    skipTypeError: failedHeaders.has('Name'),
+  });
+  const sku = readText(values.get('SKU'), 'SKU', errors, {
+    allowBlank: true,
+    maxLength: 200,
+    skipTypeError: failedHeaders.has('SKU'),
+  });
+  const slug = readText(values.get('Slug'), 'Slug', errors, {
+    allowBlank: true,
+    maxLength: 200,
+    skipTypeError: failedHeaders.has('Slug'),
+  });
+  const description = readText(values.get('Description'), 'Description', errors, {
+    allowBlank: true,
+    maxLength: 10000,
+    skipTypeError: failedHeaders.has('Description'),
+  });
+  const hsnCode = failedHeaders.has('HSN code') ? '' : readHsnCode(values.get('HSN code'), errors);
+  const taxRate = failedHeaders.has('Tax rate (%)') ? undefined : readTaxRate(values.get('Tax rate (%)'), errors);
   if (name) fields.name = name;
   if (sku) fields.sku = sku;
   if (hsnCode) fields.hsn_code = hsnCode;
@@ -461,7 +582,9 @@ function readFields({
   if (description) fields.description = description;
 
   const priceValue = values.get('Price');
-  if (isBlank(priceValue)) {
+  if (failedHeaders.has('Price')) {
+    // Error already reported while reading the cell.
+  } else if (isBlank(priceValue)) {
     if (isNew) errors.push('Price is required for a new product.');
   } else {
     const price = parsePrice(priceValue, 'Price', errors);
@@ -469,39 +592,65 @@ function readFields({
   }
 
   const compareValue = values.get('Compare-at price');
-  if (!isBlank(compareValue)) {
+  if (!failedHeaders.has('Compare-at price') && !isBlank(compareValue)) {
     const comparePrice = parsePrice(compareValue, 'Compare-at price', errors);
     if (comparePrice !== undefined) fields.compare_at_price = comparePrice;
   }
 
   const stockValue = values.get('Stock quantity');
-  if (isBlank(stockValue)) {
+  if (failedHeaders.has('Stock quantity')) {
+    // Error already reported while reading the cell.
+  } else if (isBlank(stockValue)) {
     if (isNew) errors.push('Stock quantity is required for a new product.');
   } else {
     const stock = parseStock(stockValue, 'Stock quantity', errors);
     if (stock !== undefined) fields.stock_quantity = stock;
   }
 
-  const categorySlug = readText(values.get('Category slug'), 'Category slug', errors, { allowBlank: true, maxLength: 200 });
+  const categorySlug = readText(values.get('Category slug'), 'Category slug', errors, {
+    allowBlank: true,
+    maxLength: 200,
+    skipTypeError: failedHeaders.has('Category slug'),
+  });
   if (categorySlug) {
-    const category = categoryBySlug.get(categorySlug.toLocaleLowerCase());
-    if (!category) errors.push(`Category slug "${categorySlug}" does not match an existing category.`);
-    else fields.category_id = category.id;
+    const normalizedCategorySlug = normalizeCategorySlug(categorySlug);
+    const category =
+      categoryBySlug.get(categorySlug.toLocaleLowerCase()) ??
+      categoryBySlug.get(normalizedCategorySlug);
+    if (category) {
+      fields.category_id = category.id;
+    } else if (autoCreateCategories) {
+      if (!normalizedCategorySlug || !SLUG_PATTERN.test(normalizedCategorySlug) || normalizedCategorySlug.length > 200) {
+        errors.push(`Category slug "${categorySlug}" cannot be converted to a valid category slug.`);
+      } else {
+        newCategorySlug = normalizedCategorySlug;
+      }
+    } else {
+      errors.push(`Category slug "${categorySlug}" does not match an existing category.`);
+    }
   }
 
-  const typeValue = readText(values.get('Type'), 'Type', errors, { allowBlank: true });
+  const typeValue = readText(values.get('Type'), 'Type', errors, {
+    allowBlank: true,
+    skipTypeError: failedHeaders.has('Type'),
+  });
   if (typeValue) {
     if (typeValue !== 'physical' && typeValue !== 'digital') errors.push('Type must be physical or digital.');
     else fields.type = typeValue;
   }
 
-  const digitalUrl = readText(values.get('Digital file URL'), 'Digital file URL', errors, { allowBlank: true, maxLength: 2048 });
+  const digitalUrl = readText(values.get('Digital file URL'), 'Digital file URL', errors, {
+    allowBlank: true,
+    maxLength: 2048,
+    skipTypeError: failedHeaders.has('Digital file URL'),
+  });
   if (digitalUrl) {
     if (!isSafeHttpsUrl(digitalUrl)) errors.push('Digital file URL must be a valid HTTPS URL without credentials.');
     else fields.digital_file_url = digitalUrl;
   }
 
   for (const [label, field] of [['Active', 'is_active'], ['Featured', 'is_featured']] as const) {
+    if (failedHeaders.has(label)) continue;
     const booleanValue = values.get(label);
     if (isBlank(booleanValue)) continue;
     const parsed = parseBoolean(booleanValue);
@@ -510,22 +659,24 @@ function readFields({
   }
 
   const imagesValue = values.get('Image URLs');
-  if (!isBlank(imagesValue)) {
+  if (!failedHeaders.has('Image URLs') && !isBlank(imagesValue)) {
     const images = parseImageUrls(imagesValue, errors);
     if (images) fields.image_urls = images;
   }
 
   const variantsValue = values.get('Variants JSON');
-  if (!isBlank(variantsValue)) {
+  if (!failedHeaders.has('Variants JSON') && !isBlank(variantsValue)) {
     const variants = parseVariants(variantsValue, errors);
     if (variants) fields.variants = variants;
   }
 
   if (isNew) {
-    if (!fields.name) errors.push('Name is required for a new product.');
-    if (!fields.slug) errors.push('Slug is required for a new product.');
-    if (fields.price === undefined) errors.push('Price is required for a new product.');
-    if (fields.stock_quantity === undefined) errors.push('Stock quantity is required for a new product.');
+    if (!fields.name && !failedHeaders.has('Name')) errors.push('Name is required for a new product.');
+    if (!fields.slug && !failedHeaders.has('Slug')) errors.push('Slug is required for a new product.');
+    if (fields.price === undefined && !failedHeaders.has('Price')) errors.push('Price is required for a new product.');
+    if (fields.stock_quantity === undefined && !failedHeaders.has('Stock quantity')) {
+      errors.push('Stock quantity is required for a new product.');
+    }
     fields.description ??= null;
     fields.sku ??= null;
     fields.compare_at_price ??= null;
@@ -541,10 +692,10 @@ function readFields({
     }
   }
 
-  if (Object.keys(fields).length === 0) {
+  if (Object.keys(fields).length === 0 && !newCategorySlug) {
     errors.push('Provide at least one product field to import.');
   }
-  return fields;
+  return { fields, newCategorySlug };
 }
 
 function parsePrice(value: unknown, label: string, errors: string[]) {

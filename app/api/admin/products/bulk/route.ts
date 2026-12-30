@@ -138,16 +138,18 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'The file contents are not a valid .xlsx workbook.' }, { status: 415 });
     }
 
+    const autoCreateCategories = formData.get('autoCreateCategories') !== 'false';
     const [products, categories, existingVariants] = await Promise.all([
-    fetchProducts(supabase),
-    fetchCategories(supabase),
-    fetchProductVariants(supabase),
+      fetchProducts(supabase),
+      fetchCategories(supabase),
+      fetchProductVariants(supabase),
     ]);
     const preview = await parseProductWorkbook(
       workbookBytes,
       products.map(({ id, name, slug, sku }) => ({ id, name, slug, sku })),
-    categories,
-    existingVariants.map(({ id, product_id, sku }) => ({ id, product_id, sku }))
+      categories,
+      existingVariants.map(({ id, product_id, sku }) => ({ id, product_id, sku })),
+      { autoCreateCategories }
     );
     if (mode === 'preview') return NextResponse.json({ preview });
     if (!preview.ready) {
@@ -155,6 +157,48 @@ export async function POST(request: Request) {
         error: 'Correct every invalid or conflicting row before importing. No products were changed.',
         preview,
       }, { status: 422 });
+    }
+
+    const categoryIdBySlug = new Map(
+      categories.map((category) => [category.slug.toLocaleLowerCase(), category.id])
+    );
+    const createdCategoryNames: string[] = [];
+    if (autoCreateCategories && preview.newCategories.length > 0) {
+      const toCreate = preview.newCategories.filter(
+        (category) => !categoryIdBySlug.has(category.slug.toLowerCase())
+      );
+      if (toCreate.length > 0) {
+        const { error: createCatError } = await supabase
+          .from('categories')
+          .upsert(
+            toCreate.map((category) => ({
+              name: category.name,
+              slug: category.slug,
+              is_active: true,
+            })),
+            { onConflict: 'slug', ignoreDuplicates: true }
+          );
+        if (createCatError) {
+          return NextResponse.json(
+            { error: `Unable to create new categories: ${createCatError.message}` },
+            { status: 500 }
+          );
+        }
+        const { data: syncedCategories, error: fetchCatError } = await supabase
+          .from('categories')
+          .select('id, slug, name')
+          .in('slug', toCreate.map((category) => category.slug));
+        if (fetchCatError) {
+          return NextResponse.json(
+            { error: `Unable to load newly created categories: ${fetchCatError.message}` },
+            { status: 500 }
+          );
+        }
+        for (const cat of (syncedCategories ?? []) as CategoryRecord[]) {
+          categoryIdBySlug.set(cat.slug.toLocaleLowerCase(), cat.id);
+        }
+        createdCategoryNames.push(...toCreate.map((category) => category.name));
+      }
     }
 
     const erpMetaByRowNumber = new Map<number, { hsn_code?: string; gst_rate?: number }>();
@@ -170,8 +214,17 @@ export async function POST(request: Request) {
       if (Object.keys(patch).length > 0) {
         erpMetaByRowNumber.set(row.row_number, patch);
       }
+      if (row.category_slug) {
+        const resolvedId = categoryIdBySlug.get(row.category_slug.toLowerCase());
+        if (!resolvedId) {
+          throw new Error(`Could not resolve category "${row.category_slug}" for row ${row.row_number}.`);
+        }
+        productFields.category_id = resolvedId;
+      }
       return {
-        ...row,
+        row_number: row.row_number,
+        target_product_id: row.target_product_id,
+        sku_key: row.sku_key,
         fields: productFields,
       };
     });
@@ -236,6 +289,9 @@ export async function POST(request: Request) {
     }
 
     revalidatePath('/admin/products');
+    if (createdCategoryNames.length > 0) {
+      revalidatePath('/admin/categories');
+    }
     revalidatePath('/products');
     revalidatePath('/');
     revalidatePath('/product/[slug]', 'page');
@@ -244,6 +300,8 @@ export async function POST(request: Request) {
       totalRows: preview.totalRows,
       created,
       updated,
+      categoriesCreated: createdCategoryNames.length,
+      createdCategoryNames,
       failedRows: 0,
       results,
       ...(warning ? { warning } : {}),

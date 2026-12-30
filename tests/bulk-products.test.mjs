@@ -217,3 +217,46 @@ test('bulk import migration is admin-only and rejects cross-product SKU duplicat
   assert.match(migration, /CREATE TRIGGER reject_duplicate_product_sku/);
   assert.match(migration, /pg_advisory_xact_lock\(2081945123, hashtext\(lower\(BTRIM\(NEW\.sku\)\)\)\)/);
 });
+
+test('accepts rich-text, hyperlink, formula cached results, non-UUID Product IDs, and auto-creates categories', async () => {
+  const buffer = await workbookWithRows([
+    validNewProduct({
+      'Product ID': 'RN-IR-STD1',
+      Name: 'Iron Stud 1.5"',
+      SKU: 'IR-STD-1.5',
+      Slug: { richText: [{ text: 'iron-stud-1-5' }] },
+      'Category slug': 'studs',
+    }),
+    validNewProduct({
+      'Product ID': 'RN-BR-STD2',
+      Name: 'Brass Stud 3"',
+      SKU: 'BR-STD-3',
+      Slug: { text: 'brass-stud-3', hyperlink: 'https://example.com/brass-stud-3' },
+      'Category slug': 'brass idols',
+    }),
+    validNewProduct({
+      'Product ID': 'RN-CP-STD3',
+      Name: 'Copper Stud 3"',
+      SKU: 'CP-STD-3',
+      Slug: { formula: 'LOWER(B4)', result: 'copper-stud-3' },
+      'Category slug': 'studs',
+    }),
+  ]);
+  const preview = await parseProductWorkbook(buffer, [], categories, [], {
+    autoCreateCategories: true,
+  });
+
+  assert.equal(preview.ready, true);
+  assert.equal(preview.newProducts, 3);
+  assert.equal(preview.invalidRows, 0);
+  assert.equal(preview.payload[0].fields.slug, 'iron-stud-1-5');
+  assert.equal(preview.payload[0].category_slug, 'studs');
+  assert.equal(preview.payload[1].fields.slug, 'brass-stud-3');
+  assert.equal(preview.payload[1].category_slug, 'brass-idols');
+  assert.equal(preview.payload[2].fields.slug, 'copper-stud-3');
+  assert.deepEqual(preview.newCategories, [
+    { slug: 'studs', name: 'Studs' },
+    { slug: 'brass-idols', name: 'Brass Idols' },
+  ]);
+});
+
