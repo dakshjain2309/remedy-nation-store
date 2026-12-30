@@ -75,41 +75,34 @@ export default async function AdminDashboard() {
     },
     {
       index: '04',
-      title: 'Homepage Editor',
-      description: 'Edit homepage banners, featured collections, header navigation, theme colors, and footer settings.',
-      href: '/admin/content/homepage',
-      action: 'Edit storefront',
-    },
-    {
-      index: '05',
       title: 'Media Library',
-      description: 'Upload and organize draft and published images used throughout the structured Homepage Editor.',
+      description: 'Upload and organize images for your storefront and catalog.',
       href: '/admin/content/media',
       action: 'Open library',
     },
     {
-      index: '06',
+      index: '05',
       title: 'Business Management (ERP & GST)',
       description: 'GST invoicing, purchases, inventory movements, double-entry accounting, reconciliation, and reports.',
       href: '/admin/business',
       action: 'Open ERP workspace',
     },
     {
-      index: '07',
+      index: '06',
       title: 'Customers',
       description: 'Review registered customer details, contact records, and order activity.',
       href: '/admin/customers',
       action: 'View customers',
     },
     {
-      index: '08',
+      index: '07',
       title: 'Shipping',
       description: 'Configure delivery methods, rates, and dispatch rules for storefront orders.',
       href: '/admin/shipping',
       action: 'Manage shipping',
     },
     {
-      index: '09',
+      index: '08',
       title: 'Settings',
       description: 'Update store preferences and general operational configuration.',
       href: '/admin/settings',
@@ -137,10 +130,10 @@ export default async function AdminDashboard() {
             Import Excel
           </Link>
           <Link
-            href="/admin/content/homepage"
+            href="/"
             className="inline-flex min-h-10 items-center rounded-lg border border-[#e5e5e0] bg-white px-4 py-2 text-[13px] font-medium text-[#171916] transition-colors hover:bg-[#efefeb] dark:border-[#2a2f2c] dark:bg-[#181b19] dark:text-[#f1f2ee] dark:hover:bg-[#212522] whitespace-nowrap shrink-0"
           >
-            Edit homepage
+            View storefront
           </Link>
         </div>
       </div>

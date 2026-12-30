@@ -9,7 +9,6 @@ const adminNavItems: AdminNavItem[] = [
   { label: 'Products', href: '/admin/products', icon: 'products' },
   { label: 'Bulk Import', href: '/admin/products/bulk', icon: 'bulk' },
   { label: 'Orders', href: '/admin/orders', icon: 'orders' },
-  { label: 'Homepage Editor', href: '/admin/content/homepage', icon: 'homepage' },
   { label: 'Media Library', href: '/admin/content/media', icon: 'media' },
   { label: 'Customers', href: '/admin/customers', icon: 'customers' },
   { label: 'Shipping', href: '/admin/shipping', icon: 'shipping' },

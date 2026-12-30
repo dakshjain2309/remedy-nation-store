@@ -21,7 +21,7 @@ export default async function DashboardRedirectPage({
   }
 
   if (safeSegments[0] === 'homepage') {
-    redirect('/admin/content/homepage');
+    redirect('/admin');
   }
 
   redirect(`/admin/${safeSegments.join('/')}`);

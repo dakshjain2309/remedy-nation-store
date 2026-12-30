@@ -320,7 +320,7 @@ export const DEFAULT_INFORMATION_PAGES: HomepageInformationPage[] = [
       '1. Are Remedy Nation products authentic and quality-checked?',
       'Yes. Every Vastu strip, pyramid, idol, figurine, crystal, and remedy is inspected for finish, dimensions, and packaging quality before dispatch from our Delhi facility.',
       '2. Do I need an account to place an order?',
-      'You can browse products and add items to your cart as a guest. At checkout, you will be asked to sign in or register using your email address and password (or Email OTP) so you can safely track your orders and delivery details. Adding a mobile number is optional.',
+      'You can browse products and add items to your cart as a guest. At checkout, you will be asked to sign in or register using your email address and password so you can safely track your orders and delivery details.',
       '3. What payment methods do you accept?',
       'We accept secure online payments (UPI, PhonePe, cards, and net banking) as well as Cash on Delivery (COD) on eligible orders across India.',
       '4. How do I choose the right size or variant?',

@@ -88,11 +88,14 @@ export default function PublishedInformationPage({ slug }: { slug: string }) {
   const fallbackMatch =
     REMEDY_NATION_DEFAULT_PAGES.find((item) => item.slug === slug) ?? null;
 
-  const page = localMatch
-    ? localMatch.is_published && localMatch.body.trim().length > 0
-      ? localMatch
-      : null
-    : publishedPage ?? fallbackMatch;
+  const hasSubstantiveBody = (candidate: HomepageInformationPage | null) =>
+    Boolean(candidate && candidate.is_published && candidate.body.trim().split(/\s+/).length >= 15);
+
+  const page = hasSubstantiveBody(localMatch)
+    ? localMatch
+    : hasSubstantiveBody(publishedPage)
+      ? publishedPage
+      : fallbackMatch ?? publishedPage ?? localMatch;
 
   const phoneInfo = normalizePhoneForLinks(
     publishedPhone || (mounted ? erpPhone : '') || DEFAULT_SUPPORT_PHONE

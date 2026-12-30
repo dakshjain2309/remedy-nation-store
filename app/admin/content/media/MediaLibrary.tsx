@@ -120,10 +120,10 @@ export default function MediaLibrary({ items }: { items: MediaItem[] }) {
             </p>
           </div>
           <Link
-            href="/admin/content/homepage"
+            href="/"
             className="inline-flex min-h-10 items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
           >
-            Select in Homepage Editor
+            View storefront
           </Link>
         </div>
 
