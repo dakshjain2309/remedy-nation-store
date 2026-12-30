@@ -4,6 +4,11 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { formatPrice } from '@/lib/utils';
+import {
+  hasOrderShippingInfo,
+  isSafeHttpsTrackingUrl,
+  type OrderShippingInfo,
+} from '@/lib/orders/shipping-info';
 
 type OrderDetailItem = {
   id: string;
@@ -38,6 +43,7 @@ type OrderDetail = {
   total: number;
   created_at: string;
   shipping_address: ShippingAddress | null;
+  shipping_info?: OrderShippingInfo | null;
   items: OrderDetailItem[];
 };
 
@@ -192,6 +198,84 @@ export default function AccountOrderDetailPage() {
               </tbody>
             </table>
           </div>
+
+          <section className="mt-6 rounded-xl border border-[#e5e1d6] bg-[#faf8f4] p-4 sm:p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-[#1c4532]">Shipment &amp; Tracking</h3>
+              {order.shipping_info?.shipped_at && hasOrderShippingInfo(order.shipping_info) && (
+                <span className="text-xs text-[#5c615a]">
+                  Updated{' '}
+                  {new Date(order.shipping_info.shipped_at).toLocaleDateString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                  })}
+                </span>
+              )}
+            </div>
+
+            {hasOrderShippingInfo(order.shipping_info) && order.shipping_info ? (
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {order.shipping_info.carrier && (
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-[#5c615a]">
+                      Courier / Partner
+                    </p>
+                    <p className="mt-0.5 text-sm font-medium text-[#171916]">
+                      {order.shipping_info.carrier}
+                    </p>
+                  </div>
+                )}
+                {order.shipping_info.tracking_number && (
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-[#5c615a]">
+                      Tracking Number / AWB
+                    </p>
+                    <p className="font-mono-num mt-0.5 text-sm font-semibold text-[#171916]">
+                      {order.shipping_info.tracking_number}
+                    </p>
+                  </div>
+                )}
+                {order.shipping_info.estimated_delivery && (
+                  <div>
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-[#5c615a]">
+                      Estimated Delivery
+                    </p>
+                    <p className="mt-0.5 text-sm font-medium text-[#171916]">
+                      {order.shipping_info.estimated_delivery}
+                    </p>
+                  </div>
+                )}
+                {order.shipping_info.shipping_notes && (
+                  <div className="sm:col-span-2">
+                    <p className="text-[11px] font-medium uppercase tracking-wide text-[#5c615a]">
+                      Dispatch Note
+                    </p>
+                    <p className="mt-0.5 whitespace-pre-line text-sm text-[#464b44]">
+                      {order.shipping_info.shipping_notes}
+                    </p>
+                  </div>
+                )}
+                {order.shipping_info.tracking_url &&
+                  isSafeHttpsTrackingUrl(order.shipping_info.tracking_url) && (
+                    <div className="pt-1 sm:col-span-2">
+                      <a
+                        href={order.shipping_info.tracking_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex min-h-10 items-center rounded-lg bg-[#1c4532] px-4 py-2 text-sm font-semibold text-white hover:bg-[#153526]"
+                      >
+                        Track Shipment &#8599;
+                      </a>
+                    </div>
+                  )}
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-[#5c615a]">
+                Shipping details will appear here once your order is dispatched.
+              </p>
+            )}
+          </section>
 
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             <div>

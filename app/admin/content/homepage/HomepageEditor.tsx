@@ -718,7 +718,7 @@ export default function HomepageEditor({
               Header &amp; Navigation
             </h2>
             <p className="mt-1 text-sm text-[#5c615a]">
-              Control the top announcement bar, logo size, colors, search toggle, and menu links.
+              The storefront header (desktop and mobile) displays these exact menu links, labels, order, and visibility. Include a link labeled &ldquo;Categories&rdquo; to attach the live category dropdown.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -944,7 +944,31 @@ export default function HomepageEditor({
               Click any page to edit its title, visibility, and plain-text content (About, Contact, Shipping, Privacy, Refund, Terms).
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                const defaultMap = new Map(DEFAULT_INFORMATION_PAGES.map((p) => [p.slug, p]));
+                changePages(
+                  pages.map((page) => {
+                    const words = page.body.trim() ? page.body.trim().split(/\s+/).length : 0;
+                    const fallback = defaultMap.get(page.slug);
+                    if (fallback && words < 10) {
+                      return {
+                        ...page,
+                        title: page.title.trim() || fallback.title,
+                        body: fallback.body,
+                        is_published: true,
+                      };
+                    }
+                    return page;
+                  })
+                );
+              }}
+              className="min-h-9 cursor-pointer rounded-lg bg-[#1c4532] px-3.5 py-1.5 text-[12px] font-semibold text-white hover:bg-[#153526]"
+            >
+              Fill empty pages
+            </button>
             <button
               type="button"
               onClick={() => setExpandedPageSlugs(pages.map((p) => p.slug))}
@@ -1035,23 +1059,49 @@ export default function HomepageEditor({
                         )
                       }
                     />
-                    <label className="flex cursor-pointer items-center gap-2 text-sm text-[#2c312b] sm:col-span-2">
-                      <input
-                        type="checkbox"
-                        checked={page.is_published}
-                        onChange={(event) =>
+                    <div className="flex flex-wrap items-center justify-between gap-3 sm:col-span-2">
+                      <label className="flex cursor-pointer items-center gap-2 text-sm text-[#2c312b]">
+                        <input
+                          type="checkbox"
+                          checked={page.is_published}
+                          onChange={(event) =>
+                            changePages(
+                              pages.map((item, itemIndex) =>
+                                itemIndex === index
+                                  ? { ...item, is_published: event.target.checked }
+                                  : item
+                              )
+                            )
+                          }
+                          className="h-4 w-4 accent-[#1c4532]"
+                        />
+                        Page visible publicly when homepage version is published
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const fallback = DEFAULT_INFORMATION_PAGES.find(
+                            (item) => item.slug === page.slug
+                          );
+                          if (!fallback) return;
                           changePages(
                             pages.map((item, itemIndex) =>
                               itemIndex === index
-                                ? { ...item, is_published: event.target.checked }
+                                ? {
+                                    ...item,
+                                    title: item.title.trim() || fallback.title,
+                                    body: fallback.body,
+                                    is_published: true,
+                                  }
                                 : item
                             )
-                          )
-                        }
-                        className="h-4 w-4 accent-[#1c4532]"
-                      />
-                      Page visible publicly when homepage version is published
-                    </label>
+                          );
+                        }}
+                        className="min-h-8 cursor-pointer rounded-lg border border-[#1c4532]/25 bg-[#edf3ef] px-3 py-1 text-[12px] font-medium text-[#1c4532] hover:bg-[#e1ebe4]"
+                      >
+                        Fill default content
+                      </button>
+                    </div>
                     <TextField
                       label="Page body (plain text)"
                       value={page.body}

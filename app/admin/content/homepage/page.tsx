@@ -154,9 +154,13 @@ export default async function HomepageEditorPage() {
         href: `/products?category=${category.slug}`,
         label: `Category - ${category.name}`,
       })),
-    ...storedPages
-      .filter((page) => page.is_published && page.body.trim().length > 0)
-      .map((page) => ({ href: `/${page.slug}`, label: `Page - ${page.title}` })),
+    ...DEFAULT_INFORMATION_PAGES.map((defaultPage) => {
+      const stored = storedPages.find((item) => item.slug === defaultPage.slug);
+      return {
+        href: `/${defaultPage.slug}`,
+        label: `Page - ${stored?.title?.trim() || defaultPage.title}`,
+      };
+    }),
   ];
   const initialNavigation = storedNavigation ?? [
     { key: 'home', label: 'Home', href: '/', visible: true, order: 0 },

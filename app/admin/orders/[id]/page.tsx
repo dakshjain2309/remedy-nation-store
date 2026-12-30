@@ -10,9 +10,11 @@ import {
   extractPaymentReference,
   type LiveOrderForErp,
 } from '@/lib/erp/live-orders';
+import { extractOrderShippingInfo } from '@/lib/orders/shipping-info';
 import OrderStatusForm from '../OrderStatusForm';
 import OrderInvoicePanel from '@/components/admin/OrderInvoicePanel';
 import OrderActionsBar from '@/components/admin/OrderActionsBar';
+import OrderShippingForm from '@/components/admin/OrderShippingForm';
 
 export const dynamic = 'force-dynamic';
 
@@ -127,6 +129,7 @@ export default async function AdminOrderDetailPage({
   const guestEmail = extractGuestEmail(order.notes);
   const paymentOptionLabel = extractPaymentOptionLabel(order.notes, order.payment_method);
   const paymentReference = extractPaymentReference(order.notes);
+  const shippingInfo = extractOrderShippingInfo(order.notes);
   const customerName = address?.full_name || profile?.full_name || 'Customer';
   const customerEmail = profile?.email || guestEmail;
   const customerPhone = address?.phone || profile?.phone || '';
@@ -284,6 +287,13 @@ export default async function AdminOrderDetailPage({
               <p className="mt-4 text-sm text-gray-600">No shipping address is linked to this order.</p>
             )}
           </section>
+
+          <OrderShippingForm
+            orderId={order.id}
+            initialInfo={shippingInfo}
+            currentStatus={order.status}
+            archived={Boolean(order.archived_at)}
+          />
 
           <section className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6">
             <h2 className="text-lg font-semibold text-gray-900">Billing address</h2>

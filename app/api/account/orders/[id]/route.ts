@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import { extractOrderShippingInfo } from '@/lib/orders/shipping-info';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -9,7 +10,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 function extractGuestEmail(notes: string | null): string | null {
   if (!notes) return null;
-  const match = notes.match(/^Guest COD order; customer email:\s*(.+)$/i);
+  const match = notes.match(/^Guest COD order; customer email:\s*(.+)$/im);
   return match?.[1]?.trim().toLowerCase() ?? null;
 }
 
@@ -99,6 +100,7 @@ export async function GET(
           total: Number(order.total),
           created_at: order.created_at,
           shipping_address: address ?? null,
+          shipping_info: extractOrderShippingInfo(order.notes),
           items: (items ?? []).map((item: {
             id: string;
             product_id: string | null;

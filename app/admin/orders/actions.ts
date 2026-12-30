@@ -3,6 +3,10 @@
 import { revalidatePath } from 'next/cache';
 import { requireStoreAdmin } from '@/lib/admin/authorization';
 import { isArchivableCancelledOrder, parseOrderArchiveSelection } from '@/lib/admin/order-archive-policy';
+import {
+  isSafeHttpsTrackingUrl,
+  mergeOrderShippingInfo,
+} from '@/lib/orders/shipping-info';
 import type { OrderStatus } from '@/types';
 
 const ORDER_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -280,8 +284,17 @@ export async function saveOrderNumberFormat(
   }
 
   try {
-    const supabase = await requireStoreAdmin();
-    const { error } = await supabase.from('store_settings').upsert(
+    const adminClient = await requireStoreAdmin();
+    const serviceUrl = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const db =
+      serviceUrl.startsWith('https://') && serviceKey && !/placeholder/i.test(serviceKey)
+        ? (await import('@supabase/supabase-js')).createClient(serviceUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+        : adminClient;
+
+    const { error } = await db.from('store_settings').upsert(
       {
         key: 'order_number_format',
         value: {
@@ -298,6 +311,87 @@ export async function saveOrderNumberFormat(
     if (error) return { error: `Unable to save order number format: ${error.message}` };
     revalidatePath('/admin/orders');
     return { success: 'Custom order number format saved for new website orders.' };
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}
+
+export type SaveOrderShippingInput = {
+  orderId: string;
+  carrier: string;
+  trackingNumber: string;
+  trackingUrl: string;
+  estimatedDelivery: string;
+  shippingNotes: string;
+  markAsShipped?: boolean;
+};
+
+export async function saveOrderShippingInfo(
+  input: SaveOrderShippingInput
+): Promise<OrderActionState> {
+  if (typeof input.orderId !== 'string' || !ORDER_ID_PATTERN.test(input.orderId)) {
+    return { error: 'Invalid order ID.' };
+  }
+
+  const trimmedUrl = String(input.trackingUrl || '').trim();
+  if (trimmedUrl && !isSafeHttpsTrackingUrl(trimmedUrl)) {
+    return { error: 'Tracking link must be a valid https:// URL.' };
+  }
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const { data: existing, error: fetchError } = await supabase
+      .from('orders')
+      .select('id, status, notes, archived_at')
+      .eq('id', input.orderId)
+      .maybeSingle();
+
+    if (fetchError) return { error: `Unable to load order: ${fetchError.message}` };
+    if (!existing) return { error: 'Order was not found.' };
+    if (existing.archived_at) {
+      return { error: 'Archived orders cannot be updated.' };
+    }
+
+    const updatedNotes = mergeOrderShippingInfo(existing.notes, {
+      carrier: input.carrier,
+      tracking_number: input.trackingNumber,
+      tracking_url: trimmedUrl,
+      estimated_delivery: input.estimatedDelivery,
+      shipping_notes: input.shippingNotes,
+      shipped_at: new Date().toISOString(),
+    });
+
+    const patch: { notes: string; status?: OrderStatus } = { notes: updatedNotes };
+    if (
+      input.markAsShipped &&
+      existing.status !== 'shipped' &&
+      existing.status !== 'delivered' &&
+      existing.status !== 'cancelled'
+    ) {
+      patch.status = 'shipped';
+    }
+
+    const { error: updateError } = await supabase
+      .from('orders')
+      .update(patch)
+      .eq('id', input.orderId)
+      .is('archived_at', null);
+
+    if (updateError) {
+      return { error: `Unable to save shipping information: ${updateError.message}` };
+    }
+
+    revalidatePath('/admin/orders');
+    revalidatePath(`/admin/orders/${input.orderId}`);
+    revalidatePath(`/account/orders/${input.orderId}`);
+    return {
+      success:
+        patch.status === 'shipped'
+          ? 'Shipping details saved and order marked as Shipped.'
+          : 'Shipping details saved. Customer can now view them in their account.',
+    };
   } catch (error) {
     return {
       error: error instanceof Error ? error.message : 'Administrator authorization failed.',

@@ -62,9 +62,19 @@ export async function POST(request: NextRequest) {
         options: { shouldCreateUser: mode === 'register' },
       });
       if (error) {
-        const friendly = /phone|sms|provider|unsupported/i.test(error.message)
-          ? 'SMS OTP is not enabled yet. Enable Phone Auth and an SMS provider in Supabase Dashboard → Authentication → Providers → Phone.'
-          : error.message;
+        const msg = error.message || '';
+        let friendly = msg;
+        if (/signups not allowed/i.test(msg)) {
+          friendly = 'No account is registered with this mobile number. Please create an account first.';
+        } else if (/rate limit|too many|429/i.test(msg)) {
+          friendly = 'Too many OTP requests. Please wait a minute before trying again.';
+        } else if (/hook|send_sms|fast2sms|failed to send sms|status code/i.test(msg)) {
+          friendly =
+            'Fast2SMS could not deliver the OTP. Check your Fast2SMS API key, route (dlt or q), sender/template ID, and wallet balance.';
+        } else if (/phone|sms|provider|unsupported|disabled/i.test(msg)) {
+          friendly =
+            'SMS OTP is currently disabled. Please sign in using your Email & Password or Email OTP instead.';
+        }
         return NextResponse.json({ error: friendly }, { status: 400 });
       }
       return NextResponse.json({

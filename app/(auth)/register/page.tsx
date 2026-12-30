@@ -27,98 +27,73 @@ function RegisterForm() {
     password: '',
     confirmPassword: '',
   });
-  const [otpStep, setOtpStep] = useState(false);
-  const [otp, setOtp] = useState('');
-  const [sentPhone, setSentPhone] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [confirmationMessage, setConfirmationMessage] = useState<string | null>(null);
 
   const handleChange = (field: keyof typeof formData) => (e: React.ChangeEvent<HTMLInputElement>) => {
     setFormData((prev) => ({ ...prev, [field]: e.target.value }));
   };
 
-  const validateFields = (): string | null => {
-    if (!formData.fullName.trim()) return 'Please enter your full name.';
-    if (!isEmailIdentifier(formData.email)) return 'Please enter a valid email address.';
-    const e164 = normalizePhoneToE164(formData.phone);
-    if (!e164) return 'Please enter a valid 10-digit mobile number (e.g. 9876543210).';
-    if (formData.password.length < 6) return 'Password must be at least 6 characters.';
-    if (formData.password !== formData.confirmPassword) return 'Passwords do not match.';
-    return null;
-  };
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setConfirmationMessage(null);
 
-  const handleSendOtp = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const validationError = validateFields();
-    if (validationError) {
-      setError(validationError);
+    if (!formData.fullName.trim()) {
+      setError('Please enter your full name.');
+      return;
+    }
+    if (!isEmailIdentifier(formData.email)) {
+      setError('Please enter a valid email address.');
+      return;
+    }
+    if (formData.phone.trim() && !normalizePhoneToE164(formData.phone)) {
+      setError('Enter a valid 10-digit mobile number or leave it blank.');
+      return;
+    }
+    if (formData.password.length < 6) {
+      setError('Password must be at least 6 characters.');
+      return;
+    }
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match.');
       return;
     }
 
-    const e164 = normalizePhoneToE164(formData.phone)!;
     setLoading(true);
-    setError(null);
-    setNotice(null);
-
     try {
-      const res = await fetch('/api/auth/phone-otp', {
+      const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          action: 'send',
-          mode: 'register',
-          identifier: e164,
-        }),
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        phone?: string;
-        message?: string;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Unable to send OTP to your mobile number.');
-      }
-      setSentPhone(data.phone || e164);
-      setOtpStep(true);
-      setNotice(data.message || `OTP sent to ${e164}.`);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to send OTP.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleVerifyAndRegister = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    try {
-      const res = await fetch('/api/auth/phone-otp', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          action: 'verify',
-          mode: 'register',
-          identifier: sentPhone || formData.phone,
-          token: otp.trim(),
           fullName: formData.fullName.trim(),
           email: formData.email.trim().toLowerCase(),
+          phone: formData.phone.trim(),
           password: formData.password,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
         ok?: boolean;
+        requiresEmailConfirmation?: boolean;
+        message?: string;
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not verify OTP and finish registration.');
+        throw new Error(data.error || 'Unable to create your account.');
       }
+
+      if (data.requiresEmailConfirmation) {
+        setConfirmationMessage(
+          data.message ||
+            'Account created! Please check your email inbox to verify your email address, then sign in.'
+        );
+        return;
+      }
+
       window.location.assign(redirect);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to complete registration.');
+      setError(err instanceof Error ? err.message : 'Unable to create your account.');
     } finally {
       setLoading(false);
     }
@@ -142,7 +117,7 @@ function RegisterForm() {
           Create an Account
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Verify your mobile number with OTP. After registering, sign in using your email or mobile number with password or OTP.
+          Register with your email address and password. Your mobile number is optional for delivery updates.
         </Typography>
 
         {error && (
@@ -150,14 +125,24 @@ function RegisterForm() {
             {error}
           </Alert>
         )}
-        {notice && (
-          <Alert severity="success" sx={{ mb: 2.5 }}>
-            {notice}
-          </Alert>
-        )}
 
-        {!otpStep ? (
-          <form onSubmit={(e) => void handleSendOtp(e)}>
+        {confirmationMessage ? (
+          <Box>
+            <Alert severity="success" sx={{ mb: 3 }}>
+              {confirmationMessage}
+            </Alert>
+            <Button
+              component={Link}
+              href={`/login?redirect=${encodeURIComponent(redirect)}`}
+              variant="contained"
+              fullWidth
+              size="large"
+            >
+              Go to Sign In
+            </Button>
+          </Box>
+        ) : (
+          <form onSubmit={(e) => void handleSubmit(e)}>
             <TextField
               fullWidth
               label="Full Name"
@@ -179,13 +164,12 @@ function RegisterForm() {
 
             <TextField
               fullWidth
-              label="Mobile Number"
+              label="Mobile Number (Optional)"
               type="tel"
               placeholder="9876543210"
-              helperText="10-digit Indian mobile number (+91 added automatically) or full international number"
+              helperText="Optional — used only for order and delivery updates"
               value={formData.phone}
               onChange={handleChange('phone')}
-              required
               sx={{ mb: 2 }}
             />
 
@@ -218,58 +202,8 @@ function RegisterForm() {
               disabled={loading}
               startIcon={loading && <CircularProgress size={20} />}
             >
-              {loading ? 'Sending OTP...' : 'Send OTP & Verify Mobile'}
+              {loading ? 'Creating Account...' : 'Create Account'}
             </Button>
-          </form>
-        ) : (
-          <form onSubmit={(e) => void handleVerifyAndRegister(e)}>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Enter the verification code sent to <strong>{sentPhone}</strong>
-            </Typography>
-            <TextField
-              fullWidth
-              label="Mobile OTP Code"
-              placeholder="Enter 6-digit code"
-              value={otp}
-              onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))}
-              required
-              inputProps={{ inputMode: 'numeric' }}
-              sx={{ mb: 2.5 }}
-            />
-            <Button
-              type="submit"
-              variant="contained"
-              fullWidth
-              size="large"
-              disabled={loading}
-              startIcon={loading && <CircularProgress size={20} />}
-            >
-              {loading ? 'Verifying & Creating Account...' : 'Verify OTP & Create Account'}
-            </Button>
-            <Box sx={{ display: 'flex', justifyContent: 'space-between', mt: 1.5 }}>
-              <Button
-                type="button"
-                variant="text"
-                size="small"
-                disabled={loading}
-                onClick={() => {
-                  setOtpStep(false);
-                  setOtp('');
-                  setNotice(null);
-                }}
-              >
-                Edit details
-              </Button>
-              <Button
-                type="button"
-                variant="text"
-                size="small"
-                disabled={loading}
-                onClick={() => void handleSendOtp()}
-              >
-                Resend OTP
-              </Button>
-            </Box>
           </form>
         )}
 

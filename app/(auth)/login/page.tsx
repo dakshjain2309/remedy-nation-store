@@ -68,8 +68,9 @@ function LoginForm() {
   };
 
   const handleSendOtp = async () => {
-    if (!identifier.trim()) {
-      setError('Enter your email address or mobile number first.');
+    const emailInput = identifier.trim().toLowerCase();
+    if (!emailInput || !emailInput.includes('@')) {
+      setError('Enter your registered email address to receive an OTP.');
       return;
     }
     setLoading(true);
@@ -83,7 +84,7 @@ function LoginForm() {
         body: JSON.stringify({
           action: 'send',
           mode: 'login',
-          identifier: identifier.trim(),
+          identifier: emailInput,
         }),
       });
       const data = (await res.json().catch(() => ({}))) as {
@@ -92,12 +93,12 @@ function LoginForm() {
         error?: string;
       };
       if (!res.ok || !data.ok) {
-        throw new Error(data.error || 'Could not send OTP.');
+        throw new Error(data.error || 'Could not send email OTP.');
       }
       setOtpSent(true);
-      setNotice(data.message || 'OTP sent. Enter the code below.');
+      setNotice(data.message || 'A 6-digit OTP has been sent to your email address.');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not send OTP.');
+      setError(err instanceof Error ? err.message : 'Could not send email OTP.');
     } finally {
       setLoading(false);
     }
@@ -153,7 +154,7 @@ function LoginForm() {
           Sign In
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 2.5 }}>
-          Sign in with your email address or mobile number using a password or OTP.
+          Sign in with your email and password, or get a one-time login code by email.
         </Typography>
 
         <ToggleButtonGroup
@@ -172,7 +173,7 @@ function LoginForm() {
           sx={{ mb: 3 }}
         >
           <ToggleButton value="password">Password</ToggleButton>
-          <ToggleButton value="otp">OTP</ToggleButton>
+          <ToggleButton value="otp">Email OTP</ToggleButton>
         </ToggleButtonGroup>
 
         {error && (
@@ -223,8 +224,9 @@ function LoginForm() {
           <form onSubmit={otpSent ? handleVerifyOtp : (e) => { e.preventDefault(); void handleSendOtp(); }}>
             <TextField
               fullWidth
-              label="Email or Mobile Number"
-              placeholder="name@example.com or 9876543210"
+              label="Email Address"
+              type="email"
+              placeholder="name@example.com"
               value={identifier}
               onChange={(e) => {
                 setIdentifier(e.target.value);
