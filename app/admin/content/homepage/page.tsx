@@ -174,36 +174,65 @@ export default async function HomepageEditorPage() {
   ];
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
-      <Link href="/admin" className="text-sm text-gray-600 hover:underline">
-        ← Back to Dashboard
-      </Link>
+    <main className="mx-auto max-w-6xl px-4 py-7 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[12px] font-semibold uppercase tracking-wider text-[#8c6c2d]">
+            Website management
+          </p>
+          <h1 className="mt-1 text-2xl font-semibold tracking-tight text-[#171916]">
+            Homepage &amp; Site Editor
+          </h1>
+          <p className="mt-1.5 max-w-2xl text-[13px] text-[#5c615a]">
+            Manage your storefront sections, banners, navigation bar, theme colors, footer, contact details, and information pages from one place. Save as draft first, preview, and publish when ready.
+          </p>
+        </div>
 
-      <div className="mt-5">
-        <p className="text-sm font-medium uppercase tracking-wide text-gray-500">Website content</p>
-        <h1 className="mt-1 text-2xl font-semibold text-gray-900">Homepage Editor</h1>
-        <p className="mt-2 max-w-3xl text-sm text-gray-600">
-          Edit structured homepage sections and save them as a draft. Saving does not change what
-          visitors currently see.
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/admin/content/media"
+            className="inline-flex min-h-9 items-center rounded-lg border border-[#d9d4c7] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#171916] hover:bg-[#f3efe7] whitespace-nowrap"
+          >
+            Media Library
+          </Link>
+          <Link
+            href="/admin/content/homepage/history"
+            className="inline-flex min-h-9 items-center rounded-lg border border-[#d9d4c7] bg-white px-3.5 py-1.5 text-[13px] font-medium text-[#171916] hover:bg-[#f3efe7] whitespace-nowrap"
+          >
+            Version History
+          </Link>
+          <Link
+            href="/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-9 items-center rounded-lg border border-[#1c4532]/25 bg-[#edf3ef] px-3.5 py-1.5 text-[13px] font-medium text-[#1c4532] hover:bg-[#e1ebe4] whitespace-nowrap"
+          >
+            View Live Store ↗
+          </Link>
+        </div>
       </div>
 
-      <div className="mt-4 rounded-lg border border-blue-100 bg-blue-50 p-3 text-sm text-blue-900">
-        Publishing updates the live homepage. Save your draft first; selected draft images are
-        promoted securely as part of the publishing workflow.
-      </div>
-      <Link
-        href="/admin/content/media"
-        className="mt-4 inline-flex min-h-10 items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+      {/* Quick links to manage other storefront areas */}
+      <nav
+        aria-label="Quick website management links"
+        className="mt-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4"
       >
-        Open CMS Media Library
-      </Link>
-      <Link
-        href="/admin/content/homepage/history"
-        className="ml-2 mt-4 inline-flex min-h-10 items-center rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-      >
-        Version History
-      </Link>
+        {[
+          { label: 'Products & Variants', hint: 'Edit prices, stock & variations', href: '/admin/products' },
+          { label: 'Bulk Import / Export', hint: 'Upload Excel catalog sheets', href: '/admin/products/bulk' },
+          { label: 'Orders & Labels', hint: 'Manage orders & print labels', href: '/admin/orders' },
+          { label: 'Shipping & Store Settings', hint: 'Delivery rules & store setup', href: '/admin/settings' },
+        ].map((link) => (
+          <Link
+            key={link.href}
+            href={link.href}
+            className="rounded-xl border border-[#e5e1d6] bg-white px-3.5 py-2.5 transition-colors hover:border-[#1c4532]/40 hover:bg-[#faf8f4]"
+          >
+            <span className="block text-[13px] font-semibold text-[#1c4532]">{link.label}</span>
+            <span className="mt-0.5 block text-[11px] text-[#5c615a]">{link.hint}</span>
+          </Link>
+        ))}
+      </nav>
 
       <HomepageEditor
         initialSections={sections}

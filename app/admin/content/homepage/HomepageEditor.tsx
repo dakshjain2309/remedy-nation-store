@@ -158,7 +158,11 @@ export default function HomepageEditor({
   const [expandedKeys, setExpandedKeys] = useState<string[]>(() =>
     initialSections[0]?.key ? [initialSections[0].key] : []
   );
+  const [expandedPageSlugs, setExpandedPageSlugs] = useState<string[]>(() =>
+    initialPages?.[0]?.slug ? [initialPages[0].slug] : []
+  );
   const [showSectionPicker, setShowSectionPicker] = useState(false);
+  const [confirmingPublish, setConfirmingPublish] = useState(false);
   const changeRevision = useRef(0);
   const publishingRef = useRef(false);
   const [versionId, setVersionId] = useState(initialVersionId);
@@ -404,9 +408,7 @@ export default function HomepageEditor({
       !isDraft ||
       isPublished
     ) return;
-    if (!window.confirm('Publish this saved homepage draft now? Visitors will see it immediately.')) {
-      return;
-    }
+    setConfirmingPublish(false);
     setError('');
     setSuccess('');
     publishingRef.current = true;
@@ -433,7 +435,7 @@ export default function HomepageEditor({
   return (
     <div className="mt-6 space-y-6">
       {/* Top Action & Status Bar */}
-      <section className="sticky top-0 z-20 rounded-xl border border-[#dfd9ca] bg-[#faf8f4]/95 p-4 backdrop-blur sm:px-6">
+      <section className="sticky top-14 z-20 rounded-xl border border-[#dfd9ca] bg-[#faf8f4]/95 p-4 backdrop-blur sm:px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[#464b44]">
@@ -458,7 +460,7 @@ export default function HomepageEditor({
             <p className="mt-0.5 text-[12px] text-[#5c615a]">
               {isDraft
                 ? isPublished
-                  ? 'Changes stay in draft until you publish.'
+                  ? 'Changes stay in draft until you publish again.'
                   : 'Save your draft, preview the site, then publish when ready.'
                 : versionId
                   ? 'Saving creates a fresh draft without affecting the live store.'
@@ -477,21 +479,44 @@ export default function HomepageEditor({
             )}
             <button
               type="button"
-              onClick={saveDraft}
+              onClick={() => {
+                setConfirmingPublish(false);
+                saveDraft();
+              }}
               disabled={isPending || publishing}
               className="min-h-10 cursor-pointer rounded-lg border border-[#1c4532] bg-white px-4 py-2 text-[13px] font-semibold text-[#1c4532] hover:bg-[#edf3ef] disabled:cursor-wait disabled:opacity-60 whitespace-nowrap shrink-0"
             >
               {isPending && !publishing ? 'Saving…' : 'Save Draft'}
             </button>
-            {isDraft && versionId && (
+            {isDraft && versionId && !confirmingPublish && (
               <button
                 type="button"
-                onClick={publishDraft}
+                onClick={() => setConfirmingPublish(true)}
                 disabled={isPending || publishing || dirty || isPublished}
                 className="min-h-10 cursor-pointer rounded-lg bg-[#1c4532] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-45 whitespace-nowrap shrink-0"
               >
                 {publishing ? 'Publishing…' : isPublished ? 'Published' : 'Publish'}
               </button>
+            )}
+            {isDraft && versionId && confirmingPublish && (
+              <div className="flex items-center gap-2 rounded-lg border border-[#1c4532]/25 bg-[#edf3ef] px-2.5 py-1">
+                <span className="text-[12px] font-medium text-[#1c4532]">Go live now?</span>
+                <button
+                  type="button"
+                  onClick={publishDraft}
+                  disabled={publishing}
+                  className="min-h-8 cursor-pointer rounded-md bg-[#1c4532] px-3 text-[12px] font-semibold text-white hover:bg-[#153526]"
+                >
+                  Confirm
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingPublish(false)}
+                  className="min-h-8 cursor-pointer rounded-md border border-[#d9d4c7] bg-white px-2.5 text-[12px] text-[#464b44] hover:bg-[#f3efe7]"
+                >
+                  Cancel
+                </button>
+              </div>
             )}
           </div>
         </div>
@@ -556,13 +581,22 @@ export default function HomepageEditor({
         aria-labelledby="homepage-tab-theme"
         className="space-y-6 rounded-xl border border-[#e5e1d6] bg-white p-5 sm:p-6"
       >
-        <div>
-          <h2 id="theme-settings-heading" className="text-lg font-semibold text-[#1c4532]">
-            Theme Settings
-          </h2>
-          <p className="mt-1 text-sm text-[#5c615a]">
-            Customize your storefront palette, typography, and spacing with instant preview.
-          </p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h2 id="theme-settings-heading" className="text-lg font-semibold text-[#1c4532]">
+              Theme &amp; Brand Colors
+            </h2>
+            <p className="mt-1 text-sm text-[#5c615a]">
+              Customize your storefront palette, typography, and spacing with instant preview.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => changeThemeSettings(DEFAULT_HOMEPAGE_THEME_SETTINGS)}
+            className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7]"
+          >
+            Reset to defaults
+          </button>
         </div>
 
         {/* Live Storefront Palette Preview */}
@@ -676,36 +710,92 @@ export default function HomepageEditor({
         id="homepage-panel-header"
         role="tabpanel"
         aria-labelledby="homepage-tab-header"
-        className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6"
+        className="space-y-5 rounded-xl border border-[#e5e1d6] bg-white p-5 sm:p-6"
       >
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 id="header-navigation-heading" className="text-lg font-semibold text-gray-900">
+            <h2 id="header-navigation-heading" className="text-lg font-semibold text-[#1c4532]">
               Header &amp; Navigation
             </h2>
-            <p className="mt-1 text-sm text-gray-600">
-              These settings remain a draft until you publish the homepage.
+            <p className="mt-1 text-sm text-[#5c615a]">
+              Control the top announcement bar, logo size, colors, search toggle, and menu links.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={addNavigationItem}
-            disabled={navigation.length >= 12 || availableNavigationDestinations.length === 0}
-            className="min-h-10 rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            + Add navigation item
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => changeHeaderSettings(DEFAULT_HOMEPAGE_HEADER_SETTINGS)}
+              className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7]"
+            >
+              Reset header style
+            </button>
+            <button
+              type="button"
+              onClick={addNavigationItem}
+              disabled={navigation.length >= 12 || availableNavigationDestinations.length === 0}
+              className="min-h-9 cursor-pointer rounded-lg bg-[#1c4532] px-3.5 py-1.5 text-[13px] font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              + Add menu link
+            </button>
+          </div>
         </div>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+
+        {/* Live Header Preview */}
+        <div className="overflow-hidden rounded-xl border border-[#e5e1d6]">
+          {headerSettings.announcement.trim() && (
+            <div className="bg-[#1c4532] px-4 py-1.5 text-center text-[11px] font-medium text-white">
+              {headerSettings.announcement}
+            </div>
+          )}
+          <div
+            className="flex flex-wrap items-center justify-between gap-4 px-5 py-3 transition-colors"
+            style={{
+              backgroundColor: headerSettings.background_color,
+              color: headerSettings.text_color,
+            }}
+          >
+            <div className="flex items-center gap-2.5">
+              <div
+                className="flex shrink-0 items-center justify-center rounded-md border border-current/20 font-semibold text-[11px]"
+                style={{
+                  width: `${headerSettings.logo_size}px`,
+                  height: `${headerSettings.logo_size}px`,
+                }}
+              >
+                RN
+              </div>
+              <span className="text-sm font-semibold">Remedy Nation</span>
+            </div>
+            <div
+              className="hidden flex-wrap items-center sm:flex"
+              style={{ gap: `${headerSettings.nav_spacing}px` }}
+            >
+              {navigation.filter((item) => item.visible).slice(0, 6).map((item) => (
+                <span key={item.key} className="text-[13px] font-medium opacity-90">
+                  {item.label || 'Untitled'}
+                </span>
+              ))}
+            </div>
+            <div className="flex items-center gap-3 text-[12px] opacity-80">
+              {headerSettings.search_visible && <span>Search</span>}
+              <span>Cart</span>
+            </div>
+          </div>
+          <p className="border-t border-[#efeae0] bg-[#faf8f4] px-4 py-1.5 text-[11px] text-[#5c615a]">
+            Live header preview · {headerSettings.sticky ? 'Sticky on scroll' : 'Scrolls with page'}
+          </p>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <label className={LABEL_CLASS}>
-            Logo size: {headerSettings.logo_size}px
+            Logo size: <span className="font-mono-num">{headerSettings.logo_size}px</span>
             <input
               type="range"
               min="24"
               max="80"
               value={headerSettings.logo_size}
               onChange={(event) => changeHeaderSettings({ logo_size: Number(event.target.value) })}
-              className="mt-2 block w-full accent-gray-900"
+              className="mt-2 block w-full accent-[#1c4532]"
             />
           </label>
           <SelectField
@@ -722,104 +812,110 @@ export default function HomepageEditor({
             label="Announcement bar (optional)"
             value={headerSettings.announcement}
             maxLength={160}
+            placeholder="e.g. Free shipping on orders above ₹999"
             onChange={(announcement) => changeHeaderSettings({ announcement })}
           />
-          <label className="flex min-h-10 items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={headerSettings.sticky} onChange={(event) => changeHeaderSettings({ sticky: event.target.checked })} className="h-4 w-4 accent-gray-900" />
+          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-[#2c312b]">
+            <input type="checkbox" checked={headerSettings.sticky} onChange={(event) => changeHeaderSettings({ sticky: event.target.checked })} className="h-4 w-4 accent-[#1c4532]" />
             Sticky header
           </label>
-          <label className="flex min-h-10 items-center gap-2 text-sm text-gray-700">
-            <input type="checkbox" checked={headerSettings.search_visible} onChange={(event) => changeHeaderSettings({ search_visible: event.target.checked })} className="h-4 w-4 accent-gray-900" />
-            Show search
+          <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-[#2c312b]">
+            <input type="checkbox" checked={headerSettings.search_visible} onChange={(event) => changeHeaderSettings({ search_visible: event.target.checked })} className="h-4 w-4 accent-[#1c4532]" />
+            Show search bar
           </label>
         </div>
 
-        {navigation.length === 0 ? (
-          <p className="mt-4 rounded-lg border border-dashed border-gray-300 p-4 text-sm text-gray-600">
-            No navigation items are configured. The store logo remains linked to Home.
-          </p>
-        ) : (
-          <ol className="mt-4 space-y-3">
-            {navigation.map((item, index) => {
-              const destinationExists = availableNavigationDestinations.some(
-                (option) => option.href === item.href
-              );
-              return (
-                <li
-                  key={item.key}
-                  className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
-                >
-                  <TextField
-                    label={`Navigation label ${index + 1}`}
-                    value={item.label}
-                    maxLength={40}
-                    onChange={(label) => updateNavigationItem(index, { label })}
-                  />
-                  <label className={LABEL_CLASS}>
-                    Destination
-                    <select
-                      value={item.href}
-                      onChange={(event) => updateNavigationItem(index, { href: event.target.value })}
-                      className={INPUT_CLASS}
-                    >
+        <div className="border-t border-[#efeae0] pt-4">
+          <h3 className="text-[14px] font-semibold text-[#171916]">
+            Menu links ({navigation.length}/12)
+          </h3>
+          {navigation.length === 0 ? (
+            <p className="mt-3 rounded-lg border border-dashed border-[#d9d4c7] bg-[#faf8f4] p-4 text-sm text-[#5c615a]">
+              No navigation items are configured. The store logo remains linked to Home.
+            </p>
+          ) : (
+            <ol className="mt-3 space-y-2.5">
+              {navigation.map((item, index) => {
+                const destinationExists = availableNavigationDestinations.some(
+                  (option) => option.href === item.href
+                );
+                return (
+                  <li
+                    key={item.key}
+                    className="grid gap-3 rounded-xl border border-[#e5e1d6] bg-[#faf8f4]/60 p-3.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end"
+                  >
+                    <TextField
+                      label={`Link label ${index + 1}`}
+                      value={item.label}
+                      maxLength={40}
+                      onChange={(label) => updateNavigationItem(index, { label })}
+                    />
+                    <label className={LABEL_CLASS}>
+                      Destination
+                      <select
+                        value={item.href}
+                        onChange={(event) => updateNavigationItem(index, { href: event.target.value })}
+                        className={INPUT_CLASS}
+                      >
+                        {!destinationExists && (
+                          <option value={item.href}>Unavailable category destination</option>
+                        )}
+                        {availableNavigationDestinations.map((option) => (
+                          <option key={option.href} value={option.href}>{option.label}</option>
+                        ))}
+                      </select>
                       {!destinationExists && (
-                        <option value={item.href}>Unavailable category destination</option>
+                        <span role="status" className="mt-1 block text-xs text-amber-800">
+                          This category is no longer available. Choose another destination before saving.
+                        </span>
                       )}
-                      {availableNavigationDestinations.map((option) => (
-                        <option key={option.href} value={option.href}>{option.label}</option>
-                      ))}
-                    </select>
-                    {!destinationExists && (
-                      <span role="status" className="mt-1 block text-xs text-amber-800">
-                        This category is no longer available. Choose another destination before saving.
-                      </span>
-                    )}
-                  </label>
-                  <div className="flex flex-wrap items-center gap-2 sm:justify-end">
-                    <label className="flex min-h-10 items-center gap-2 px-2 text-sm text-gray-700">
-                      <input
-                        type="checkbox"
-                        checked={item.visible}
-                        onChange={(event) =>
-                          updateNavigationItem(index, { visible: event.target.checked })
-                        }
-                        className="h-4 w-4 accent-gray-900"
-                      />
-                      Visible
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => moveNavigationItem(index, -1)}
-                      disabled={index === 0}
-                      aria-label={`Move ${item.label} up`}
-                      className="min-h-10 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 disabled:opacity-40"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => moveNavigationItem(index, 1)}
-                      disabled={index === navigation.length - 1}
-                      aria-label={`Move ${item.label} down`}
-                      className="min-h-10 rounded-lg border border-gray-300 px-3 text-sm text-gray-700 disabled:opacity-40"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        changeNavigation(navigation.filter((_, itemIndex) => itemIndex !== index))
-                      }
-                      className="min-h-10 rounded-lg border border-red-200 px-3 text-sm font-medium text-red-700 hover:bg-red-50"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </li>
-              );
-            })}
-          </ol>
-        )}
+                    <div className="flex flex-wrap items-center gap-1.5 sm:justify-end">
+                      <label className="flex min-h-10 cursor-pointer items-center gap-1.5 px-2 text-[13px] text-[#464b44]">
+                        <input
+                          type="checkbox"
+                          checked={item.visible}
+                          onChange={(event) =>
+                            updateNavigationItem(index, { visible: event.target.checked })
+                          }
+                          className="h-4 w-4 accent-[#1c4532]"
+                        />
+                        Show
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => moveNavigationItem(index, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move ${item.label} up`}
+                        className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-2.5 text-sm text-[#464b44] hover:bg-[#f3efe7] disabled:opacity-40"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => moveNavigationItem(index, 1)}
+                        disabled={index === navigation.length - 1}
+                        aria-label={`Move ${item.label} down`}
+                        className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-2.5 text-sm text-[#464b44] hover:bg-[#f3efe7] disabled:opacity-40"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          changeNavigation(navigation.filter((_, itemIndex) => itemIndex !== index))
+                        }
+                        className="min-h-9 cursor-pointer rounded-lg border border-[#b91c1c]/25 bg-white px-3 text-[12px] font-medium text-[#b91c1c] hover:bg-[#fef2f2]"
+                      >
+                        Remove
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </div>
       </section>}
 
       {activeTab === 'footer' && (
@@ -837,22 +933,143 @@ export default function HomepageEditor({
         id="homepage-panel-pages"
         role="tabpanel"
         aria-labelledby="homepage-tab-pages"
-        className="rounded-xl border border-gray-200 bg-white p-4 sm:p-6"
+        className="space-y-4 rounded-xl border border-[#e5e1d6] bg-white p-5 sm:p-6"
       >
-        <h2 id="information-pages-heading" className="text-lg font-semibold text-gray-900">Information Pages</h2>
-        <p className="mt-1 text-sm text-gray-600">Pages are plain text (not HTML). Publishing a page requires administrator-provided content.</p>
-        <div className="mt-4 space-y-3">
-          {pages.map((page, index) => (
-            <fieldset key={page.slug} className="grid gap-3 rounded-lg border border-gray-200 p-3 sm:grid-cols-2">
-              <TextField label="Page title" value={page.title} maxLength={120} onChange={(title) => changePages(pages.map((item, itemIndex) => itemIndex === index ? { ...item, title } : item))} />
-              <label className="mt-6 flex items-center gap-2 text-sm text-gray-700">
-                <input type="checkbox" checked={page.is_published} onChange={(event) => changePages(pages.map((item, itemIndex) => itemIndex === index ? { ...item, is_published: event.target.checked } : item))} className="h-4 w-4 accent-gray-900" />
-                Page visible when homepage version is published
-              </label>
-              <TextField label="Page body" value={page.body} maxLength={20000} multiline onChange={(body) => changePages(pages.map((item, itemIndex) => itemIndex === index ? { ...item, body } : item))} />
-              <p className="self-end text-xs text-gray-500">Route: /{page.slug}. Empty or hidden pages are unavailable publicly.</p>
-            </fieldset>
-          ))}
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 id="information-pages-heading" className="text-lg font-semibold text-[#1c4532]">
+              Information Pages
+            </h2>
+            <p className="mt-1 text-sm text-[#5c615a]">
+              Click any page to edit its title, visibility, and plain-text content (About, Contact, Shipping, Privacy, Refund, Terms).
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setExpandedPageSlugs(pages.map((p) => p.slug))}
+              className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7]"
+            >
+              Expand all
+            </button>
+            <button
+              type="button"
+              onClick={() => setExpandedPageSlugs([])}
+              className="min-h-9 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 py-1.5 text-[12px] font-medium text-[#464b44] hover:bg-[#f3efe7]"
+            >
+              Collapse all
+            </button>
+          </div>
+        </div>
+        <div className="space-y-2.5">
+          {pages.map((page, index) => {
+            const expanded = expandedPageSlugs.includes(page.slug);
+            const wordCount = page.body.trim() ? page.body.trim().split(/\s+/).length : 0;
+            return (
+              <article
+                key={page.slug}
+                className={`rounded-xl border transition-colors ${
+                  expanded ? 'border-[#1c4532]/35 bg-white' : 'border-[#e5e1d6] bg-[#faf8f4]/50'
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    onClick={() =>
+                      setExpandedPageSlugs((prev) =>
+                        prev.includes(page.slug)
+                          ? prev.filter((slug) => slug !== page.slug)
+                          : [...prev, page.slug]
+                      )
+                    }
+                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left"
+                  >
+                    <div className="min-w-0">
+                      <h3 className="truncate text-[14px] font-semibold text-[#171916]">
+                        {page.title || page.slug}
+                        <span className={`ml-2 text-[12px] font-normal ${page.is_published && page.body.trim() ? 'text-[#15803d]' : 'text-[#92400e]'}`}>
+                          · {page.is_published && page.body.trim() ? 'Visible when published' : 'Hidden / empty'}
+                        </span>
+                      </h3>
+                      <p className="font-mono-num text-[12px] text-[#5c615a]">
+                        /{page.slug} · {wordCount} {wordCount === 1 ? 'word' : 'words'}
+                      </p>
+                    </div>
+                  </button>
+                  <div className="flex items-center gap-2">
+                    <Link
+                      href={`/${page.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-8 inline-flex items-center rounded-lg border border-[#d9d4c7] bg-white px-2.5 text-[12px] text-[#464b44] hover:bg-[#f3efe7]"
+                    >
+                      Open ↗
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedPageSlugs((prev) =>
+                          prev.includes(page.slug)
+                            ? prev.filter((slug) => slug !== page.slug)
+                            : [...prev, page.slug]
+                        )
+                      }
+                      className="min-h-8 cursor-pointer rounded-lg border border-[#d9d4c7] bg-white px-3 text-[12px] font-medium text-[#1c4532] hover:bg-[#f3efe7]"
+                    >
+                      {expanded ? 'Collapse' : 'Edit'}
+                    </button>
+                  </div>
+                </div>
+                {expanded && (
+                  <div className="grid gap-3 border-t border-[#efeae0] p-4 sm:grid-cols-2">
+                    <TextField
+                      label="Page title"
+                      value={page.title}
+                      maxLength={120}
+                      onChange={(title) =>
+                        changePages(
+                          pages.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, title } : item
+                          )
+                        )
+                      }
+                    />
+                    <label className="flex cursor-pointer items-center gap-2 text-sm text-[#2c312b] sm:col-span-2">
+                      <input
+                        type="checkbox"
+                        checked={page.is_published}
+                        onChange={(event) =>
+                          changePages(
+                            pages.map((item, itemIndex) =>
+                              itemIndex === index
+                                ? { ...item, is_published: event.target.checked }
+                                : item
+                            )
+                          )
+                        }
+                        className="h-4 w-4 accent-[#1c4532]"
+                      />
+                      Page visible publicly when homepage version is published
+                    </label>
+                    <TextField
+                      label="Page body (plain text)"
+                      value={page.body}
+                      maxLength={20000}
+                      multiline
+                      onChange={(body) =>
+                        changePages(
+                          pages.map((item, itemIndex) =>
+                            itemIndex === index ? { ...item, body } : item
+                          )
+                        )
+                      }
+                    />
+                  </div>
+                )}
+              </article>
+            );
+          })}
         </div>
       </section>}
 
@@ -1202,39 +1419,28 @@ export default function HomepageEditor({
         )}
       </section>}
 
-      <div className="sticky bottom-0 z-10 -mx-4 border-t border-[#e5e1d6] bg-[#faf8f4]/95 px-4 py-3 backdrop-blur sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:p-0">
-        <div className="flex flex-col gap-3 sm:flex-row">
+      <div className="sticky bottom-0 z-10 -mx-4 border-t border-[#e5e1d6] bg-[#faf8f4]/95 px-4 py-3 backdrop-blur sm:hidden">
+        <div className="flex flex-col gap-2">
           <button
             type="button"
-            onClick={saveDraft}
+            onClick={() => {
+              setConfirmingPublish(false);
+              saveDraft();
+            }}
             disabled={isPending || publishing}
-            className="min-h-11 w-full cursor-pointer rounded-lg border border-[#1c4532] bg-white px-5 py-2.5 text-sm font-semibold text-[#1c4532] hover:bg-[#edf3ef] disabled:cursor-wait disabled:opacity-60 sm:w-auto"
+            className="min-h-11 w-full cursor-pointer rounded-lg border border-[#1c4532] bg-white px-5 py-2.5 text-sm font-semibold text-[#1c4532] hover:bg-[#edf3ef] disabled:cursor-wait disabled:opacity-60"
           >
             {isPending && !publishing ? 'Saving draft…' : 'Save Draft'}
           </button>
           {isDraft && versionId && (
-            <>
-              <button
-                type="button"
-                onClick={publishDraft}
-                disabled={isPending || publishing || dirty || isPublished}
-                className="min-h-11 w-full cursor-pointer rounded-lg bg-[#1c4532] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-45 sm:w-auto"
-              >
-                {publishing
-                  ? 'Publishing…'
-                  : isPublished
-                    ? 'Published'
-                    : dirty
-                      ? 'Save changes before publishing'
-                      : 'Publish Homepage'}
-              </button>
-              <Link
-                href="/admin/content/homepage/preview"
-                className="inline-flex min-h-11 items-center justify-center rounded-lg border border-[#d9d4c7] bg-white px-5 py-2.5 text-sm font-semibold text-[#464b44] hover:bg-[#f3efe7]"
-              >
-                Preview Website
-              </Link>
-            </>
+            <button
+              type="button"
+              onClick={() => setConfirmingPublish(true)}
+              disabled={isPending || publishing || dirty || isPublished}
+              className="min-h-11 w-full cursor-pointer rounded-lg bg-[#1c4532] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#153526] disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              {publishing ? 'Publishing…' : isPublished ? 'Published' : dirty ? 'Save changes first' : 'Publish Homepage'}
+            </button>
           )}
         </div>
       </div>
@@ -1297,37 +1503,49 @@ function MediaField({
 }) {
   const selectedMedia = media.find((item) => item.id === value);
   return (
-    <label className={LABEL_CLASS}>
-      {label}
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={INPUT_CLASS}
-      >
-        <option value="">No image selected</option>
-        {media.map((item) => (
-          <option key={item.id} value={item.id}>
-            {item.alt_text || item.id} ({item.content_type.replace('image/', '')})
-            {!item.is_published ? ' — Draft' : ''}
-          </option>
-        ))}
-      </select>
+    <div className="space-y-1.5">
+      <label className={LABEL_CLASS}>
+        <span className="flex items-center justify-between gap-2">
+          <span>{label}</span>
+          <Link
+            href="/admin/content/media"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] font-medium text-[#1c4532] hover:underline"
+          >
+            Upload image ↗
+          </Link>
+        </span>
+        <select
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={INPUT_CLASS}
+        >
+          <option value="">No image selected</option>
+          {media.map((item) => (
+            <option key={item.id} value={item.id}>
+              {item.alt_text || item.id} ({item.content_type.replace('image/', '')})
+              {!item.is_published ? ' — Draft' : ''}
+            </option>
+          ))}
+        </select>
+      </label>
       {selectedMedia && (
         <Image
           src={`/admin/content/media/${selectedMedia.id}/preview`}
           alt={selectedMedia.alt_text || 'Selected CMS image'}
-          width={144}
-          height={96}
+          width={160}
+          height={100}
           unoptimized
-          className="mt-2 h-24 w-36 rounded-lg border border-gray-200 object-cover"
+          className="h-24 w-40 rounded-lg border border-[#e5e1d6] object-cover"
         />
       )}
       {media.length === 0 && (
-        <span className="mt-1 block text-xs text-gray-500">
-          Upload images in the CMS Media Library before selecting one.
+        <span className="block text-xs text-[#5c615a]">
+          Upload images in the Media Library before selecting one.
         </span>
       )}
-    </label>
+    </div>
   );
 }
 
@@ -1432,44 +1650,74 @@ function CategorySelectionField({
   selectedSlugs: string[];
   onChange: (slugs: string[]) => void;
 }) {
+  const [search, setSearch] = useState('');
+  const filtered = categories.filter((category) =>
+    !search.trim() ||
+    category.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+    category.slug.toLowerCase().includes(search.trim().toLowerCase())
+  );
   return (
     <fieldset className="sm:col-span-2">
-      <legend className={LABEL_CLASS}>Categories (up to 20)</legend>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <legend className={LABEL_CLASS}>
+          Categories (<span className="font-mono-num">{selectedSlugs.length}/20</span> selected)
+        </legend>
+        {selectedSlugs.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="cursor-pointer text-[12px] font-medium text-[#b91c1c] hover:underline"
+          >
+            Clear selection
+          </button>
+        )}
+      </div>
       {categories.length === 0 ? (
-        <p className="mt-2 text-sm text-gray-500">No active categories are available.</p>
+        <p className="mt-2 text-sm text-[#5c615a]">No active categories are available.</p>
       ) : (
-        <div className="mt-2 grid gap-2 rounded-lg border border-gray-200 p-3 sm:grid-cols-2">
-          {categories.map((category) => (
-            <label key={category.slug} className="flex min-h-10 items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={selectedSlugs.includes(category.slug)}
-                disabled={!selectedSlugs.includes(category.slug) && selectedSlugs.length >= 20}
-                onChange={(event) => onChange(event.target.checked
-                  ? [...selectedSlugs, category.slug]
-                  : selectedSlugs.filter((slug) => slug !== category.slug))}
-                className="h-4 w-4 accent-gray-900"
-              />
-              {category.name}
-            </label>
-          ))}
+        <div className="mt-2 space-y-2 rounded-xl border border-[#e5e1d6] bg-[#faf8f4]/50 p-3">
+          {categories.length > 6 && (
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search categories…"
+              className="w-full rounded-lg border border-[#d9d4c7] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1c4532]"
+            />
+          )}
+          <div className="grid max-h-56 gap-1.5 overflow-y-auto sm:grid-cols-2">
+            {filtered.map((category) => (
+              <label key={category.slug} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-[#2c312b] hover:bg-white">
+                <input
+                  type="checkbox"
+                  checked={selectedSlugs.includes(category.slug)}
+                  disabled={!selectedSlugs.includes(category.slug) && selectedSlugs.length >= 20}
+                  onChange={(event) => onChange(event.target.checked
+                    ? [...selectedSlugs, category.slug]
+                    : selectedSlugs.filter((slug) => slug !== category.slug))}
+                  className="h-4 w-4 accent-[#1c4532]"
+                />
+                <span className="truncate">{category.name}</span>
+              </label>
+            ))}
+          </div>
         </div>
       )}
       {selectedSlugs.length > 0 && (
-        <ol className="mt-3 space-y-2">
+        <ol className="mt-3 space-y-1.5">
           {selectedSlugs.map((slug, index) => (
-            <li key={slug} className="flex items-center gap-2 rounded bg-gray-50 p-2 text-sm">
+            <li key={slug} className="flex items-center gap-2 rounded-lg border border-[#e5e1d6] bg-white px-3 py-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{index + 1}. {categories.find((category) => category.slug === slug)?.name ?? slug}</span>
               <button type="button" disabled={index === 0} onClick={() => {
                 const next = [...selectedSlugs];
                 [next[index - 1], next[index]] = [next[index], next[index - 1]];
                 onChange(next);
-              }} aria-label={`Move category ${slug} up`} className="min-h-9 rounded border border-gray-300 px-2 disabled:opacity-40">↑</button>
+              }} aria-label={`Move category ${slug} up`} className="min-h-8 cursor-pointer rounded border border-[#d9d4c7] px-2 disabled:opacity-40">↑</button>
               <button type="button" disabled={index === selectedSlugs.length - 1} onClick={() => {
                 const next = [...selectedSlugs];
                 [next[index], next[index + 1]] = [next[index + 1], next[index]];
                 onChange(next);
-              }} aria-label={`Move category ${slug} down`} className="min-h-9 rounded border border-gray-300 px-2 disabled:opacity-40">↓</button>
+              }} aria-label={`Move category ${slug} down`} className="min-h-8 cursor-pointer rounded border border-[#d9d4c7] px-2 disabled:opacity-40">↓</button>
             </li>
           ))}
         </ol>
@@ -1529,6 +1777,13 @@ function FeaturedProductsField({
   selectedIds: string[];
   onChange: (ids: string[]) => void;
 }) {
+  const [search, setSearch] = useState('');
+  const filteredProducts = products.filter((product) =>
+    !search.trim() ||
+    product.name.toLowerCase().includes(search.trim().toLowerCase()) ||
+    product.slug.toLowerCase().includes(search.trim().toLowerCase())
+  );
+
   function toggleProduct(id: string, checked: boolean) {
     if (checked) {
       if (selectedIds.length >= 20) return;
@@ -1548,35 +1803,62 @@ function FeaturedProductsField({
 
   return (
     <fieldset className="sm:col-span-2">
-      <legend className={LABEL_CLASS}>Featured products (up to 20)</legend>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <legend className={LABEL_CLASS}>
+          Featured products (<span className="font-mono-num">{selectedIds.length}/20</span> selected)
+        </legend>
+        {selectedIds.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="cursor-pointer text-[12px] font-medium text-[#b91c1c] hover:underline"
+          >
+            Clear selection
+          </button>
+        )}
+      </div>
       {products.length === 0 ? (
-        <p className="mt-2 text-sm text-gray-500">No products are available.</p>
+        <p className="mt-2 text-sm text-[#5c615a]">No products are available.</p>
       ) : (
-        <div className="mt-2 grid gap-2 rounded-lg border border-gray-200 p-3 sm:grid-cols-2">
-          {products.map((product) => (
-            <label key={product.id} className="flex min-h-10 items-center gap-2 text-sm text-gray-700">
-              <input
-                type="checkbox"
-                checked={selectedIds.includes(product.id)}
-                disabled={!selectedIds.includes(product.id) && selectedIds.length >= 20}
-                onChange={(event) => toggleProduct(product.id, event.target.checked)}
-                className="h-4 w-4 accent-gray-900"
-              />
-              <span className="min-w-0 truncate">{product.name}</span>
-              {!product.is_active && (
-                <span className="shrink-0 text-xs text-amber-700">Inactive</span>
-              )}
-            </label>
-          ))}
+        <div className="mt-2 space-y-2 rounded-xl border border-[#e5e1d6] bg-[#faf8f4]/50 p-3">
+          <input
+            type="search"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Search products by name or slug…"
+            className="w-full rounded-lg border border-[#d9d4c7] bg-white px-3 py-2 text-[13px] outline-none focus:border-[#1c4532]"
+          />
+          <div className="grid max-h-60 gap-1.5 overflow-y-auto sm:grid-cols-2">
+            {filteredProducts.map((product) => (
+              <label key={product.id} className="flex min-h-9 cursor-pointer items-center gap-2 rounded-lg px-2 text-sm text-[#2c312b] hover:bg-white">
+                <input
+                  type="checkbox"
+                  checked={selectedIds.includes(product.id)}
+                  disabled={!selectedIds.includes(product.id) && selectedIds.length >= 20}
+                  onChange={(event) => toggleProduct(product.id, event.target.checked)}
+                  className="h-4 w-4 accent-[#1c4532]"
+                />
+                <span className="min-w-0 truncate">{product.name}</span>
+                {!product.is_active && (
+                  <span className="shrink-0 text-xs text-amber-700">Hidden</span>
+                )}
+              </label>
+            ))}
+            {filteredProducts.length === 0 && (
+              <p className="col-span-full py-3 text-center text-[12px] text-[#5c615a]">
+                No products match &ldquo;{search}&rdquo;.
+              </p>
+            )}
+          </div>
         </div>
       )}
 
       {selectedIds.length > 0 && (
-        <ol className="mt-3 space-y-2">
+        <ol className="mt-3 space-y-1.5">
           {selectedIds.map((id, index) => {
             const product = products.find((item) => item.id === id);
             return (
-              <li key={id} className="flex items-center gap-2 rounded-lg bg-gray-50 p-2 text-sm">
+              <li key={id} className="flex items-center gap-2 rounded-lg border border-[#e5e1d6] bg-white px-3 py-2 text-sm">
                 <span className="min-w-0 flex-1 truncate">
                   {index + 1}. {product?.name ?? 'Product no longer available'}
                 </span>
@@ -1584,7 +1866,7 @@ function FeaturedProductsField({
                   type="button"
                   onClick={() => moveProduct(index, -1)}
                   disabled={index === 0}
-                  className="min-h-9 rounded border border-gray-300 px-2 disabled:opacity-40"
+                  className="min-h-8 cursor-pointer rounded border border-[#d9d4c7] px-2 disabled:opacity-40"
                   aria-label={`Move ${product?.name ?? 'product'} up`}
                 >
                   ↑
@@ -1593,7 +1875,7 @@ function FeaturedProductsField({
                   type="button"
                   onClick={() => moveProduct(index, 1)}
                   disabled={index === selectedIds.length - 1}
-                  className="min-h-9 rounded border border-gray-300 px-2 disabled:opacity-40"
+                  className="min-h-8 cursor-pointer rounded border border-[#d9d4c7] px-2 disabled:opacity-40"
                   aria-label={`Move ${product?.name ?? 'product'} down`}
                 >
                   ↓
@@ -1601,7 +1883,7 @@ function FeaturedProductsField({
                 <button
                   type="button"
                   onClick={() => onChange(selectedIds.filter((selectedId) => selectedId !== id))}
-                  className="min-h-9 rounded border border-red-200 px-2 text-red-700"
+                  className="min-h-8 cursor-pointer rounded border border-[#b91c1c]/25 px-2 text-[12px] text-[#b91c1c] hover:bg-[#fef2f2]"
                   aria-label={`Remove ${product?.name ?? 'product'}`}
                 >
                   Remove

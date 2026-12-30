@@ -34,12 +34,15 @@ export default function HeaderMinimal({
   const [categoriesOpen, setCategoriesOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [searchOpen, setSearchOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [publishedNavigation, setPublishedNavigation] =
     useState<HomepageHeaderNavigation | null>(null);
   const [publishedTheme, setPublishedTheme] = useState<HomepageThemeSettings | null>(null);
 
   const categoriesRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchRef = useRef<HTMLDivElement>(null);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
 
   const itemCount = useCartStore((state) => state.getItemCount());
   const { products, categories } = useCatalog();
@@ -85,11 +88,15 @@ export default function HeaderMinimal({
       if (searchRef.current && !searchRef.current.contains(target)) {
         setSearchOpen(false);
       }
+      if (mobileSearchRef.current && !mobileSearchRef.current.contains(target)) {
+        setMobileSearchOpen(false);
+      }
     }
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'Escape') {
         setCategoriesOpen(false);
         setSearchOpen(false);
+        setMobileSearchOpen(false);
       }
     }
     document.addEventListener('mousedown', handlePointerDown);
@@ -356,9 +363,9 @@ export default function HeaderMinimal({
               )}
           </nav>
 
-          {/* Upgraded Existing Smart Search Bar */}
+          {/* Upgraded Existing Smart Search Bar (desktop/tablet) */}
           {configuredNavigation?.search_visible !== false && (
-            <div ref={searchRef} className="relative min-w-0">
+            <div ref={searchRef} className="relative hidden min-w-0 sm:block">
               <form
                 action="/products"
                 role="search"
@@ -463,7 +470,30 @@ export default function HeaderMinimal({
           )}
 
           {/* Right side */}
-          <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+            {configuredNavigation?.search_visible !== false && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileSearchOpen((open) => {
+                    const next = !open;
+                    if (next) {
+                      window.requestAnimationFrame(() => mobileSearchInputRef.current?.focus());
+                    }
+                    return next;
+                  });
+                }}
+                aria-label="Search products"
+                aria-expanded={mobileSearchOpen}
+                className="cursor-pointer rounded-full p-2 transition-colors hover:bg-[#f2ede3] sm:hidden"
+              >
+                <svg className="h-5 w-5 text-[#1d211d]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <circle cx="11" cy="11" r="7" strokeWidth="1.65" />
+                  <path d="m16 16 4 4" strokeWidth="1.65" strokeLinecap="round" />
+                </svg>
+              </button>
+            )}
+
             <Link
               href="/account"
               className="hidden rounded-full p-2 transition-colors hover:bg-[#f2ede3] sm:flex"
@@ -500,6 +530,128 @@ export default function HeaderMinimal({
             </Link>
           </div>
         </div>
+
+        {/* Mobile expandable search panel */}
+        {configuredNavigation?.search_visible !== false && mobileSearchOpen && (
+          <div
+            ref={mobileSearchRef}
+            className="border-t border-[#e4dfd3] bg-[#faf8f4] px-4 py-3 sm:hidden"
+          >
+            <form
+              action="/products"
+              role="search"
+              onSubmit={() => {
+                setMobileSearchOpen(false);
+                setSearchOpen(false);
+              }}
+              className="flex items-center gap-2"
+            >
+              <label className="sr-only" htmlFor="mobile-header-product-search">
+                Search products
+              </label>
+              <div className="relative flex-1">
+                <input
+                  ref={mobileSearchInputRef}
+                  id="mobile-header-product-search"
+                  type="search"
+                  name="search"
+                  value={searchQuery}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder="Search remedies…"
+                  className="h-10 w-full rounded-lg border border-[#d9d4c7] bg-white pl-3.5 pr-10 text-sm text-[#1d211d] placeholder:text-[#6f736b] focus:border-[#1c4532] focus:outline-none"
+                />
+                <button
+                  type="submit"
+                  aria-label="Submit search"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 cursor-pointer rounded-md p-1.5 text-[#595e56] hover:text-[#1c4532]"
+                >
+                  <svg aria-hidden="true" className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <circle cx="11" cy="11" r="7" strokeWidth="1.75" />
+                    <path d="m16 16 4 4" strokeWidth="1.75" />
+                  </svg>
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => setMobileSearchOpen(false)}
+                aria-label="Close search"
+                className="cursor-pointer rounded-lg p-2 text-[#595e56] hover:bg-[#f2ede3]"
+              >
+                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.75} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </form>
+
+            {trimmedQuery.length > 0 && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-[#e4dfd3] bg-white shadow-sm">
+                {searchMatches.length === 0 ? (
+                  <p className="px-4 py-4 text-center text-sm text-[#595e56]">
+                    No products found for &ldquo;{searchQuery.trim()}&rdquo;
+                  </p>
+                ) : (
+                  <>
+                    <ul className="max-h-64 divide-y divide-[#e4dfd3] overflow-y-auto">
+                      {searchMatches.map((product) => {
+                        const thumb = product.images?.[0]?.url;
+                        return (
+                          <li key={product.id}>
+                            <Link
+                              href={`/product/${encodeURIComponent(product.slug)}`}
+                              onClick={() => {
+                                setMobileSearchOpen(false);
+                                setSearchOpen(false);
+                                setSearchQuery('');
+                              }}
+                              className="flex items-center gap-3 px-3.5 py-2.5 hover:bg-[#f2ede3]"
+                            >
+                              <div className="h-10 w-10 shrink-0 overflow-hidden rounded-lg border border-[#e4dfd3] bg-[#f2ede3]">
+                                {thumb ? (
+                                  // eslint-disable-next-line @next/next/no-img-element
+                                  <img
+                                    src={thumb}
+                                    alt={product.name}
+                                    className="h-full w-full object-cover"
+                                  />
+                                ) : (
+                                  <div className="flex h-full w-full items-center justify-center text-[10px] text-[#7c7f77]">
+                                    RN
+                                  </div>
+                                )}
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-[#1d211d]">
+                                  {product.name}
+                                </p>
+                                <p className="font-mono-num mt-0.5 text-xs font-semibold text-[#1c4532]">
+                                  {formatPrice(product.price)}
+                                </p>
+                              </div>
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <Link
+                      href={`/products?search=${encodeURIComponent(searchQuery.trim())}`}
+                      onClick={() => {
+                        setMobileSearchOpen(false);
+                        setSearchOpen(false);
+                      }}
+                      className="block border-t border-[#e4dfd3] bg-[#f2ede3] px-4 py-2 text-center text-xs font-semibold text-[#1c4532]"
+                    >
+                      View all results
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {/* Mobile Menu Overlay */}

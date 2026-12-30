@@ -22,8 +22,12 @@ const cormorantGaramond = Cormorant_Garamond({
 });
 
 export const metadata: Metadata = {
-  title: 'Remedy Nation — Store & Admin',
-  description: 'Remedy Nation e-commerce storefront and store management workspace',
+  title: 'Remedy Nation | Vastu Remedies',
+  description: 'Authentic Vastu remedies and balanced home décor by Remedy Nation',
+  openGraph: {
+    title: 'Remedy Nation | Vastu Remedies',
+    description: 'Authentic Vastu remedies and balanced home décor by Remedy Nation',
+  },
 };
 
 export default function RootLayout({

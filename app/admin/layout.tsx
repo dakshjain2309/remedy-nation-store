@@ -19,7 +19,7 @@ const adminNavItems: AdminNavItem[] = [
 const businessManagementGroups: AdminNavGroup[] = [
   {
     label: 'Business Management',
-    defaultOpen: true,
+    defaultOpen: false,
     items: [
       { label: 'Business Dashboard', href: '/admin/business', icon: 'business', exact: true },
       { label: 'Sales', href: '/admin/business/sales', icon: 'sales' },
@@ -63,7 +63,6 @@ export default async function AdminLayout({ children }: { children: React.ReactN
       mode="admin"
       items={adminNavItems}
       groups={businessManagementGroups}
-      primaryAction={{ label: 'New GST Invoice', href: '/admin/business/invoices?new=1' }}
     >
       {children}
     </AdminShell>
