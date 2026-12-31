@@ -249,22 +249,30 @@ export default function HeaderMinimal({
             style={{ gap: configuredNavigation?.nav_spacing ?? 20 }}
           >
             {configuredNavigation ? (
-              navigationItems.map((item) => {
-                const isCategoriesMenu = /^categories$/i.test(item.label.trim());
-                if (isCategoriesMenu) {
-                  return (
-                    <div key={item.key} ref={categoriesRef} className="relative shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setCategoriesOpen((open) => !open)}
-                        aria-expanded={categoriesOpen}
-                        aria-haspopup="menu"
-                        className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
-                        style={{ color: headerText }}
-                      >
-                        {item.label}
-                        <svg
-                          className={`h-3.5 w-3.5 transition-transform ${categoriesOpen ? 'rotate-180' : ''}`}
+              (() => {
+                const hasExplicitCategoriesItem = navigationItems.some((entry) =>
+                  /^categories$/i.test(entry.label.trim())
+                );
+                return navigationItems.map((item) => {
+                  const trimmedLabel = item.label.trim();
+                  const isCategoriesMenu =
+                    /^categories$/i.test(trimmedLabel) ||
+                    (!hasExplicitCategoriesItem &&
+                      (item.href === '/products' || /^shop$/i.test(trimmedLabel)));
+                  if (isCategoriesMenu) {
+                    return (
+                      <div key={item.key} ref={categoriesRef} className="relative shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setCategoriesOpen((open) => !open)}
+                          aria-expanded={categoriesOpen}
+                          aria-haspopup="menu"
+                          className="inline-flex cursor-pointer items-center gap-1 whitespace-nowrap text-sm font-medium transition-colors hover:text-[#b08941]"
+                          style={{ color: headerText }}
+                        >
+                          {/^categories$/i.test(trimmedLabel) ? item.label : 'Categories'}
+                          <svg
+                            className={`h-3.5 w-3.5 transition-transform ${categoriesOpen ? 'rotate-180' : ''}`}
                           fill="none"
                           stroke="currentColor"
                           viewBox="0 0 24 24"
@@ -338,7 +346,8 @@ export default function HeaderMinimal({
                     {item.label}
                   </Link>
                 );
-              })
+                });
+              })()
             ) : (
               <>
                 <Link

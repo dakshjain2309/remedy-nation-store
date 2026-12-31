@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import {
   saveProductBatchEdits,
   updateProductInline,
+  type AdminProductImageRow,
   type InlineProductUpdateInput,
 } from '@/app/admin/products/actions';
 import { useErpStore } from '@/lib/store/erp-store';
@@ -14,6 +15,7 @@ import { useMounted } from '@/components/erp/ErpUI';
 import ProductVariantsModal, {
   type AdminVariantRow,
 } from '@/components/admin/ProductVariantsModal';
+import ProductImagesModal from '@/components/admin/ProductImagesModal';
 
 export interface AdminProductRow {
   id: string;
@@ -29,6 +31,7 @@ export interface AdminProductRow {
   hsn_code: string | null;
   gst_rate: number | null;
   variants?: AdminVariantRow[];
+  images?: AdminProductImageRow[];
 }
 
 export interface AdminCategoryOption {
@@ -71,7 +74,11 @@ export default function BulkProductEditTable({
   const [variantsMap, setVariantsMap] = useState<Record<string, AdminVariantRow[]>>(() =>
     Object.fromEntries(products.map((p) => [p.id, p.variants ?? []]))
   );
+  const [imagesMap, setImagesMap] = useState<Record<string, AdminProductImageRow[]>>(() =>
+    Object.fromEntries(products.map((p) => [p.id, p.images ?? []]))
+  );
   const [activeVariantProduct, setActiveVariantProduct] = useState<AdminProductRow | null>(null);
+  const [activeImagesProduct, setActiveImagesProduct] = useState<AdminProductRow | null>(null);
 
   const [feedback, setFeedback] = useState<{ msg: string; tone: 'success' | 'error' | 'warn' } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -359,7 +366,7 @@ export default function BulkProductEditTable({
                 <th className="px-3 py-3 w-24 text-right">MRP (₹)</th>
                 <th className="px-3 py-3 w-20 text-right">Stock</th>
                 <th className="px-3 py-3 w-28">Status</th>
-                <th className="px-4 py-3 text-right w-44">Actions</th>
+                <th className="px-4 py-3 text-right w-64">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e5e5e0] text-[13px] dark:divide-[#2a2f2c]">
@@ -380,6 +387,8 @@ export default function BulkProductEditTable({
                       ? localMeta.gst_rate
                       : product.gst_rate;
                   const variantCount = (variantsMap[product.id] ?? []).length;
+                  const productImages = imagesMap[product.id] ?? [];
+                  const mainImage = productImages[0]?.url || null;
 
                   return (
                     <tr
@@ -414,22 +423,49 @@ export default function BulkProductEditTable({
                             </select>
                           </div>
                         ) : (
-                          <div>
-                            <Link
-                              href={`/product/${product.slug}`}
-                              className="font-medium text-[#171916] hover:text-[#1c4532] hover:underline dark:text-[#f1f2ee]"
+                          <div className="flex items-center gap-3">
+                            <button
+                              type="button"
+                              onClick={() => setActiveImagesProduct(product)}
+                              aria-label={`Manage images for ${product.name}`}
+                              title="Manage product images"
+                              className="relative h-10 w-10 shrink-0 cursor-pointer overflow-hidden rounded-lg border border-[#e5e5e0] bg-[#f2ede3] transition-opacity hover:opacity-85 dark:border-[#2a2f2c]"
                             >
-                              {product.name}
-                            </Link>
-                            <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#5c615a]">
-                              {product.category_id && categoryMap.get(product.category_id) && (
-                                <span>{categoryMap.get(product.category_id)}</span>
-                              )}
-                              {variantCount > 0 && (
-                                <span className="font-mono-num text-[#1c4532]">
-                                  {variantCount} {variantCount === 1 ? 'variant' : 'variants'}
+                              {mainImage ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={mainImage}
+                                  alt={product.name}
+                                  className="h-full w-full object-cover"
+                                />
+                              ) : (
+                                <span className="flex h-full w-full items-center justify-center text-[#8c9189]">
+                                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12z" />
+                                  </svg>
                                 </span>
                               )}
+                            </button>
+                            <div className="min-w-0">
+                              <Link
+                                href={`/product/${product.slug}`}
+                                className="font-medium text-[#171916] hover:text-[#1c4532] hover:underline dark:text-[#f1f2ee]"
+                              >
+                                {product.name}
+                              </Link>
+                              <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[11px] text-[#5c615a]">
+                                {product.category_id && categoryMap.get(product.category_id) && (
+                                  <span>{categoryMap.get(product.category_id)}</span>
+                                )}
+                                <span className="font-mono-num text-[#5c615a]">
+                                  {productImages.length} {productImages.length === 1 ? 'photo' : 'photos'}
+                                </span>
+                                {variantCount > 0 && (
+                                  <span className="font-mono-num text-[#1c4532]">
+                                    {variantCount} {variantCount === 1 ? 'variant' : 'variants'}
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         )}
@@ -631,8 +667,15 @@ export default function BulkProductEditTable({
                               )}
                               <button
                                 type="button"
+                                onClick={() => setActiveImagesProduct(product)}
+                                className="cursor-pointer whitespace-nowrap rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-[12px] font-medium text-[#464b44] hover:bg-[#f2ede3]"
+                              >
+                                Images{productImages.length > 0 ? ` (${productImages.length})` : ''}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setActiveVariantProduct(product)}
-                                className="cursor-pointer rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-[12px] font-medium text-[#464b44] hover:bg-[#f2ede3]"
+                                className="cursor-pointer whitespace-nowrap rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-[12px] font-medium text-[#464b44] hover:bg-[#f2ede3]"
                               >
                                 Variants{variantCount > 0 ? ` (${variantCount})` : ''}
                               </button>
@@ -661,6 +704,22 @@ export default function BulkProductEditTable({
             setVariantsMap((prev) => ({
               ...prev,
               [activeVariantProduct.id]: nextVariants,
+            }));
+          }}
+        />
+      )}
+
+      {/* Product Images Manager Modal */}
+      {activeImagesProduct && (
+        <ProductImagesModal
+          productId={activeImagesProduct.id}
+          productName={activeImagesProduct.name}
+          initialImages={imagesMap[activeImagesProduct.id] ?? []}
+          onClose={() => setActiveImagesProduct(null)}
+          onChanged={(nextImages) => {
+            setImagesMap((prev) => ({
+              ...prev,
+              [activeImagesProduct.id]: nextImages,
             }));
           }}
         />

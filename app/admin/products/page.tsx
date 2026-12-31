@@ -38,6 +38,14 @@ type RawVariant = {
   is_active: boolean;
 };
 
+type RawImage = {
+  id: string;
+  product_id: string;
+  url: string;
+  alt_text: string | null;
+  position: number;
+};
+
 export default async function AdminProductsPage() {
   const supabase = await createClient();
 
@@ -56,7 +64,7 @@ export default async function AdminProductsPage() {
     redirect('/account');
   }
 
-  const [productsResult, categoriesResult, erpMetaResult, variantsResult] = await Promise.all([
+  const [productsResult, categoriesResult, erpMetaResult, variantsResult, imagesResult] = await Promise.all([
     supabase
       .from('products')
       .select('id, name, slug, sku, price, compare_at_price, stock_quantity, is_active, is_featured, category_id')
@@ -66,6 +74,11 @@ export default async function AdminProductsPage() {
     supabase
       .from('product_variants')
       .select('id, product_id, name, sku, price, stock_quantity, attributes, is_active')
+      .order('created_at', { ascending: true }),
+    supabase
+      .from('product_images')
+      .select('id, product_id, url, alt_text, position')
+      .order('position', { ascending: true })
       .order('created_at', { ascending: true }),
   ]);
 
@@ -103,11 +116,27 @@ export default async function AdminProductsPage() {
     }
   }
 
+  const imagesByProduct = new Map<string, NonNullable<AdminProductRow['images']>>();
+  if (!imagesResult.error) {
+    for (const img of (imagesResult.data ?? []) as RawImage[]) {
+      const list = imagesByProduct.get(img.product_id) ?? [];
+      list.push({
+        id: img.id,
+        product_id: img.product_id,
+        url: img.url,
+        alt_text: img.alt_text ?? null,
+        position: Number(img.position ?? 0),
+      });
+      imagesByProduct.set(img.product_id, list);
+    }
+  }
+
   const products: AdminProductRow[] = rawProducts.map((p) => ({
     ...p,
     hsn_code: erpMetaMap.get(p.id)?.hsn_code ?? null,
     gst_rate: erpMetaMap.get(p.id)?.gst_rate ?? null,
     variants: variantsByProduct.get(p.id) ?? [],
+    images: imagesByProduct.get(p.id) ?? [],
   }));
 
   const activeCount = products.filter((p) => p.is_active).length;

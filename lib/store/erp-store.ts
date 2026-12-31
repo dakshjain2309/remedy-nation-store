@@ -71,7 +71,7 @@ export type SyncableEcommerceOrder = Omit<DemoOrder, 'items'> & {
 
 export const DEFAULT_BUSINESS_SETTINGS: ErpBusinessSettings = {
   business_name: 'Remedy Nation',
-  legal_name: 'Rishabh Trading Co',
+  legal_name: 'Rishabh Trading Company',
   logo_url: '/assets/aistudio/logo_New_RN_47b05d87.jpg',
   gstin: '',
   gst_registration_type: 'regular',
@@ -81,8 +81,8 @@ export const DEFAULT_BUSINESS_SETTINGS: ErpBusinessSettings = {
   state: 'Delhi',
   state_code: '07',
   pin_code: '110032',
-  phone: '9069313737',
-  email: '',
+  phone: '9069315737',
+  email: 'remedynationn@gmail.com',
   website: 'https://remedy-nation-store.dakshjain5737.workers.dev',
   bank_name: '',
   bank_account_number: '',

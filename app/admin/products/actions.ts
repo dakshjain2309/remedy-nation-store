@@ -66,6 +66,21 @@ export type ProductVariantResult = {
   error?: string;
 };
 
+export type AdminProductImageRow = {
+  id: string;
+  product_id: string;
+  url: string;
+  alt_text: string | null;
+  position: number;
+};
+
+export type ProductImageResult = {
+  ok: boolean;
+  image?: AdminProductImageRow;
+  images?: AdminProductImageRow[];
+  error?: string;
+};
+
 function revalidateCatalog() {
   revalidatePath('/admin/products');
   revalidatePath('/products');
@@ -368,3 +383,274 @@ export async function bulkUpdateProducts(
     };
   }
 }
+
+const MAX_PRODUCT_IMAGES = 10;
+
+function isSafeProductImageUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 2048) return false;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true;
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function extractProductImageStoragePath(url: string): string | null {
+  const marker = '/storage/v1/object/public/product-images/';
+  const index = url.indexOf(marker);
+  if (index === -1) return null;
+  const raw = decodeURIComponent(url.slice(index + marker.length).split('?')[0] ?? '');
+  if (!raw || raw.includes('..') || raw.startsWith('/')) return null;
+  return raw;
+}
+
+async function fetchOrderedProductImages(
+  supabase: Awaited<ReturnType<typeof requireStoreAdmin>>,
+  productId: string
+): Promise<AdminProductImageRow[]> {
+  const { data } = await supabase
+    .from('product_images')
+    .select('id, product_id, url, alt_text, position')
+    .eq('product_id', productId)
+    .order('position', { ascending: true })
+    .order('created_at', { ascending: true });
+
+  return ((data ?? []) as AdminProductImageRow[]).map((row) => ({
+    id: row.id,
+    product_id: row.product_id,
+    url: row.url,
+    alt_text: row.alt_text ?? null,
+    position: Number(row.position ?? 0),
+  }));
+}
+
+export async function addProductImage(input: {
+  product_id: string;
+  url: string;
+  alt_text?: string | null;
+  position?: number;
+}): Promise<ProductImageResult> {
+  if (!UUID_PATTERN.test(input.product_id)) {
+    return { ok: false, error: 'Invalid product ID.' };
+  }
+  const url = typeof input.url === 'string' ? input.url.trim() : '';
+  if (!isSafeProductImageUrl(url)) {
+    return { ok: false, error: 'Enter a valid http(s) or relative image URL.' };
+  }
+  const altText =
+    typeof input.alt_text === 'string' && input.alt_text.trim()
+      ? input.alt_text.trim().slice(0, 300)
+      : null;
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const existing = await fetchOrderedProductImages(supabase, input.product_id);
+    if (existing.length >= MAX_PRODUCT_IMAGES) {
+      return { ok: false, error: `Maximum ${MAX_PRODUCT_IMAGES} images allowed per product.` };
+    }
+
+    const position =
+      typeof input.position === 'number' && Number.isInteger(input.position) && input.position >= 0
+        ? Math.min(input.position, existing.length)
+        : existing.length;
+
+    const { data, error } = await supabase
+      .from('product_images')
+      .insert({
+        product_id: input.product_id,
+        url,
+        alt_text: altText,
+        position,
+      })
+      .select('id, product_id, url, alt_text, position')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'Unable to save product image.' };
+    }
+
+    revalidateCatalog();
+    return {
+      ok: true,
+      image: {
+        id: data.id,
+        product_id: data.product_id,
+        url: data.url,
+        alt_text: data.alt_text ?? null,
+        position: Number(data.position ?? position),
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}
+
+export async function updateProductImage(input: {
+  id: string;
+  product_id: string;
+  url?: string;
+  alt_text?: string | null;
+}): Promise<ProductImageResult> {
+  if (!UUID_PATTERN.test(input.id) || !UUID_PATTERN.test(input.product_id)) {
+    return { ok: false, error: 'Invalid image or product ID.' };
+  }
+
+  const patch: { url?: string; alt_text?: string | null } = {};
+  if (input.url !== undefined) {
+    const url = input.url.trim();
+    if (!isSafeProductImageUrl(url)) {
+      return { ok: false, error: 'Enter a valid http(s) or relative image URL.' };
+    }
+    patch.url = url;
+  }
+  if (input.alt_text !== undefined) {
+    patch.alt_text =
+      typeof input.alt_text === 'string' && input.alt_text.trim()
+        ? input.alt_text.trim().slice(0, 300)
+        : null;
+  }
+
+  if (Object.keys(patch).length === 0) {
+    return { ok: false, error: 'No image changes to save.' };
+  }
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const { data, error } = await supabase
+      .from('product_images')
+      .update(patch)
+      .eq('id', input.id)
+      .eq('product_id', input.product_id)
+      .select('id, product_id, url, alt_text, position')
+      .single();
+
+    if (error || !data) {
+      return { ok: false, error: error?.message || 'Unable to update product image.' };
+    }
+
+    revalidateCatalog();
+    return {
+      ok: true,
+      image: {
+        id: data.id,
+        product_id: data.product_id,
+        url: data.url,
+        alt_text: data.alt_text ?? null,
+        position: Number(data.position ?? 0),
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}
+
+export async function reorderProductImages(input: {
+  product_id: string;
+  orderedIds: string[];
+}): Promise<ProductImageResult> {
+  if (!UUID_PATTERN.test(input.product_id)) {
+    return { ok: false, error: 'Invalid product ID.' };
+  }
+  if (
+    !Array.isArray(input.orderedIds) ||
+    input.orderedIds.length === 0 ||
+    input.orderedIds.length > MAX_PRODUCT_IMAGES ||
+    input.orderedIds.some((id) => typeof id !== 'string' || !UUID_PATTERN.test(id))
+  ) {
+    return { ok: false, error: 'Invalid image order.' };
+  }
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const uniqueIds = [...new Set(input.orderedIds)];
+
+    for (let position = 0; position < uniqueIds.length; position++) {
+      const { error } = await supabase
+        .from('product_images')
+        .update({ position })
+        .eq('id', uniqueIds[position])
+        .eq('product_id', input.product_id);
+
+      if (error) {
+        return { ok: false, error: `Unable to reorder images: ${error.message}` };
+      }
+    }
+
+    const images = await fetchOrderedProductImages(supabase, input.product_id);
+    revalidateCatalog();
+    return { ok: true, images };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}
+
+export async function deleteProductImage(input: {
+  id: string;
+  product_id: string;
+}): Promise<ProductImageResult> {
+  if (!UUID_PATTERN.test(input.id) || !UUID_PATTERN.test(input.product_id)) {
+    return { ok: false, error: 'Invalid image or product ID.' };
+  }
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const { data: existing, error: fetchError } = await supabase
+      .from('product_images')
+      .select('id, url')
+      .eq('id', input.id)
+      .eq('product_id', input.product_id)
+      .maybeSingle();
+
+    if (fetchError || !existing) {
+      return { ok: false, error: fetchError?.message || 'Image not found.' };
+    }
+
+    const { error: deleteError } = await supabase
+      .from('product_images')
+      .delete()
+      .eq('id', input.id)
+      .eq('product_id', input.product_id);
+
+    if (deleteError) {
+      return { ok: false, error: `Unable to delete image: ${deleteError.message}` };
+    }
+
+    const storagePath = extractProductImageStoragePath(existing.url);
+    if (storagePath) {
+      await supabase.storage.from('product-images').remove([storagePath]);
+    }
+
+    const remaining = await fetchOrderedProductImages(supabase, input.product_id);
+    for (let position = 0; position < remaining.length; position++) {
+      if (remaining[position].position !== position) {
+        await supabase
+          .from('product_images')
+          .update({ position })
+          .eq('id', remaining[position].id)
+          .eq('product_id', input.product_id);
+        remaining[position] = { ...remaining[position], position };
+      }
+    }
+
+    revalidateCatalog();
+    return { ok: true, images: remaining };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}
+

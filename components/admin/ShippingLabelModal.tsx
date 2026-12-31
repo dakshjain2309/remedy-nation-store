@@ -187,7 +187,7 @@ export default function ShippingLabelModal({
               </p>
               {senderAddress && <p>{senderAddress}</p>}
               <p className="font-mono-num mt-0.5">
-                Ph: {settings.phone || '9069313737'}
+                Ph: {settings.phone || '9069315737'}
                 {settings.email ? ` · ${settings.email}` : ''}
               </p>
             </div>

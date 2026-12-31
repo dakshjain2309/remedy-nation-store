@@ -19,8 +19,8 @@ export const REMEDY_NATION_DEFAULT_FOOTER: HomepageFooterSettings = {
   brand_name: 'Remedy Nation',
   brand_description: 'Your trusted destination for Vastu remedies and home décor products.',
   brand_visible: true,
-  contact_email: 'sales@remedynation.in',
-  contact_phone: '+91 9069313737',
+  contact_email: 'remedynationn@gmail.com',
+  contact_phone: '+91 9069315737',
   social_visible: true,
   social_links: [
     {

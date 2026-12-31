@@ -112,13 +112,13 @@ export default function Footer({
   const brandDescColor = pickColor(footer.brand_description_color, '#4b5563', '#595e56');
   const socialIconColor = pickColor(footer.social_icon_color, '#4b5563', '#1c4532');
   const dividerColor = pickColor(footer.divider_color, '#d1d5db', '#d9cfb8');
-  const rawPhoneDigits = (footer.contact_phone || '9069313737').replace(/\D/g, '');
+  const rawPhoneDigits = (footer.contact_phone || '9069315737').replace(/\D/g, '');
   const whatsappDigits =
     rawPhoneDigits.length === 10
       ? `91${rawPhoneDigits}`
       : rawPhoneDigits.length >= 11
         ? rawPhoneDigits
-        : '919069313737';
+        : '919069315737';
   const whatsappHref = `https://wa.me/${whatsappDigits}?text=${encodeURIComponent(
     'Hello Remedy Nation, I have a question about your products.'
   )}`;

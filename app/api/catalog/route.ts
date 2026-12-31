@@ -22,8 +22,12 @@ export async function GET() {
           if (upstream.ok) {
             const payload = await upstream.json();
             if (payload && Array.isArray(payload.products) && Array.isArray(payload.categories)) {
+              const normalized = ensureStripsCategory(
+                payload.products as Product[],
+                payload.categories as Category[]
+              );
               return NextResponse.json(
-                { products: payload.products, categories: payload.categories },
+                normalized,
                 { headers: { 'Cache-Control': 'no-store' } }
               );
             }
@@ -32,8 +36,9 @@ export async function GET() {
           console.warn('Live catalog proxy unavailable, using local fallback:', err);
         }
       }
+      const fallbackNormalized = ensureStripsCategory(mockProducts, mockCategories);
       return NextResponse.json(
-        { products: mockProducts, categories: mockCategories },
+        fallbackNormalized,
         { headers: { 'Cache-Control': 'no-store' } }
       );
     }
@@ -61,9 +66,48 @@ export async function GET() {
       images: images.filter(image => image.product_id === product.id).sort((a, b) => a.position - b.position),
       variants: variants.filter(variant => variant.product_id === product.id),
     }));
-    return NextResponse.json({ products, categories }, { headers: { 'Cache-Control': 'no-store' } });
+    return NextResponse.json(
+      ensureStripsCategory(products, categories),
+      { headers: { 'Cache-Control': 'no-store' } }
+    );
   } catch (error) {
     console.error('Catalog retrieval failed:', error);
     return NextResponse.json({ error: 'Unable to load the product catalog' }, { status: 500 });
   }
 }
+
+const STRIPS_CATEGORY_ID = 'rn-category-strips';
+
+function ensureStripsCategory(products: Product[], categories: Category[]) {
+  const existingStrips = categories.find(
+    (category) =>
+      category.slug.toLowerCase() === 'strips' ||
+      category.name.trim().toLowerCase() === 'strips'
+  );
+
+  const stripsCategory: Category = existingStrips ?? {
+    id: STRIPS_CATEGORY_ID,
+    name: 'Strips',
+    slug: 'strips',
+    description: 'Copper, brass, iron, steel, and aluminium Vastu correction strips.',
+    parent_id: null,
+    image_url: null,
+    is_active: true,
+    created_at: '2026-12-30T00:00:00.000Z',
+  };
+
+  const nextCategories = existingStrips ? categories : [...categories, stripsCategory];
+  const nextProducts = products.map((product) => {
+    if (!product.category_id && /\bstrip\b/i.test(product.name)) {
+      return {
+        ...product,
+        category_id: stripsCategory.id,
+        category: stripsCategory,
+      };
+    }
+    return product;
+  });
+
+  return { products: nextProducts, categories: nextCategories };
+}
+

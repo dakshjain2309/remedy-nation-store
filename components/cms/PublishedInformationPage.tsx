@@ -14,15 +14,15 @@ import {
 } from '@/lib/store/local-cms';
 import { useErpStore } from '@/lib/store/erp-store';
 
-const DEFAULT_SUPPORT_PHONE = '9069313737';
+const DEFAULT_SUPPORT_PHONE = '9069315737';
 
 function normalizePhoneForLinks(raw: string): { display: string; tel: string; whatsapp: string } {
   const digits = raw.replace(/\D/g, '');
   if (!digits) {
     return {
-      display: '+91 90693 13737',
-      tel: '+919069313737',
-      whatsapp: '919069313737',
+      display: '+91 90693 15737',
+      tel: '+919069315737',
+      whatsapp: '919069315737',
     };
   }
   const intlDigits = digits.length === 10 ? `91${digits}` : digits;

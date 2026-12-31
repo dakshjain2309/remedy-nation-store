@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS public.erp_business_settings (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   singleton_key TEXT NOT NULL UNIQUE DEFAULT 'default',
   business_name TEXT NOT NULL DEFAULT 'Remedy Nation',
-  legal_name TEXT DEFAULT 'Rishabh Trading Co',
+  legal_name TEXT DEFAULT 'Rishabh Trading Company',
   logo_url TEXT,
   gstin TEXT,
   gst_registration_type TEXT NOT NULL DEFAULT 'regular' CHECK (
@@ -578,12 +578,12 @@ INSERT INTO public.erp_business_settings (
 ) VALUES (
   'default',
   'Remedy Nation',
-  'Rishabh Trading Co',
+  'Rishabh Trading Company',
   'Delhi',
   'Delhi',
   '07',
   '110032',
-  '9069313737',
+  '9069315737',
   'Goods once sold are subject to our return policy. Interest @18% p.a. applies on overdue amounts. Subject to Delhi jurisdiction.',
   'Thank you for shopping with Remedy Nation.'
 ) ON CONFLICT (singleton_key) DO NOTHING;
