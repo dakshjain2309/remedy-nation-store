@@ -83,7 +83,7 @@ export const DEFAULT_BUSINESS_SETTINGS: ErpBusinessSettings = {
   pin_code: '110032',
   phone: '9069315737',
   email: 'remedynationn@gmail.com',
-  website: 'https://remedy-nation-store.dakshjain5737.workers.dev',
+  website: 'https://remedynation.in',
   bank_name: '',
   bank_account_number: '',
   bank_ifsc: '',
