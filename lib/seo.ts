@@ -17,7 +17,7 @@ export const DEFAULT_DESCRIPTION =
   'Shop authentic Vastu remedies, brass & copper strips, crystals, idols, and balanced home decor across India from Remedy Nation by Rishabh Trading Company.';
 
 export const DEFAULT_OG_IMAGE = '/images/homepage/brand-story.jpg';
-export const SITE_LOGO_PATH = '/images/remedy-nation-logo.png';
+export const SITE_LOGO_PATH = '/icon-512x512.png';
 
 export function getSiteUrl(): string {
   const configured = String(process.env.NEXT_PUBLIC_SITE_URL || '').trim();
