@@ -12,9 +12,9 @@ export const INSTAGRAM_URL = 'https://www.instagram.com/remedynationn/';
 export const FACEBOOK_URL =
   'https://www.facebook.com/people/Remedy-Nation/61581710864589/?mibextid=wwXIfr&rdid=4L5BOuOJfmITcsLA&share_url=https%3A%2F%2Fwww.facebook.com%2Fshare%2F1CDenRKwWE%2F%3Fmibextid%3DwwXIfr';
 
-export const DEFAULT_TITLE = 'Remedy Nation – Authentic Vastu Remedies & Home Decor';
+export const DEFAULT_TITLE = 'Remedy Nation – Vastu Products & Remedies | India';
 export const DEFAULT_DESCRIPTION =
-  'Shop authentic Vastu remedies, brass & copper strips, crystals, idols, and balanced home decor across India from Remedy Nation by Rishabh Trading Company.';
+  'Trusted Vastu remedies for homes, offices & consultants. Shop metal strips, crystals, idols & more by Rishabh Trading Company. Worldwide delivery.';
 
 export const DEFAULT_OG_IMAGE = '/images/homepage/brand-story.jpg';
 export const SITE_LOGO_PATH = '/icon-512x512.png';

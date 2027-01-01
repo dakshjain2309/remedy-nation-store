@@ -54,7 +54,8 @@ export const metadata: Metadata = {
     'Vastu strips',
     'brass Vastu strip',
     'copper Vastu strip',
-    'Vastu decor India',
+    'Vastu products India',
+    'worldwide Vastu delivery',
     'Vastu idols',
     'Vastu crystals',
     'Vastu tape',
@@ -80,7 +81,7 @@ export const metadata: Metadata = {
     images: [
       {
         url: DEFAULT_OG_IMAGE,
-        alt: 'Remedy Nation – Authentic Vastu Remedies & Home Decor',
+        alt: 'Remedy Nation – Vastu Products & Remedies | India',
       },
     ],
   },
