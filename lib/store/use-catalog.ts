@@ -7,9 +7,16 @@ import {
   useLocalCatalogOverridesStore,
 } from '@/lib/store/local-catalog-overrides';
 
+import {
+  EMPTY_STOREFRONT_DISPLAY,
+  parseStorefrontDisplayConfig,
+  type StorefrontDisplayConfig,
+} from '@/lib/storefront-display';
+
 export interface CatalogInitialData {
   products: Product[];
   categories: Category[];
+  display?: StorefrontDisplayConfig;
 }
 
 export function useCatalog(initialData?: CatalogInitialData) {
@@ -18,6 +25,9 @@ export function useCatalog(initialData?: CatalogInitialData) {
   );
   const [baseProducts, setBaseProducts] = useState<Product[]>(initialData?.products ?? []);
   const [categories, setCategories] = useState<Category[]>(initialData?.categories ?? []);
+  const [display, setDisplay] = useState<StorefrontDisplayConfig>(
+    initialData?.display ?? EMPTY_STOREFRONT_DISPLAY
+  );
   const [loading, setLoading] = useState(!hasInitialData);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -40,6 +50,7 @@ export function useCatalog(initialData?: CatalogInitialData) {
       .then((data) => {
         if (Array.isArray(data.products)) setBaseProducts(data.products);
         if (Array.isArray(data.categories)) setCategories(data.categories);
+        if (data.display) setDisplay(parseStorefrontDisplayConfig(data.display));
         setError(null);
       })
       .catch((err) => {
@@ -58,5 +69,5 @@ export function useCatalog(initialData?: CatalogInitialData) {
     return mergeCatalogProducts(baseProducts, createdProducts, updatedProducts);
   }, [baseProducts, createdProducts, updatedProducts, mounted]);
 
-  return { products, baseProducts, categories, loading, error };
+  return { products, baseProducts, categories, display, loading, error };
 }

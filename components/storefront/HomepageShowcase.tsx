@@ -5,6 +5,12 @@ import Image from 'next/image';
 import Link from 'next/link';
 import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
 import { formatPrice } from '@/lib/utils';
+import {
+  EMPTY_STOREFRONT_DISPLAY,
+  getFeaturedProductsOrdered,
+  getOfferProductsOrdered,
+  type StorefrontDisplayConfig,
+} from '@/lib/storefront-display';
 import type { Category, Product } from '@/types';
 
 const WHATSAPP_URL =
@@ -19,6 +25,7 @@ const FACEBOOK_URL =
 interface HomepageShowcaseProps {
   products: Product[];
   categories: Category[];
+  display?: StorefrontDisplayConfig;
 }
 
 const CUSTOMER_REVIEWS = [
@@ -287,6 +294,7 @@ function ProductRow({
 export default function HomepageShowcase({
   products,
   categories,
+  display = EMPTY_STOREFRONT_DISPLAY,
 }: HomepageShowcaseProps) {
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
@@ -314,21 +322,17 @@ export default function HomepageShowcase({
   }, [activeCategories, activeProducts]);
 
   const bestSellers = useMemo(() => {
-    const featured = activeProducts.filter((p) => p.is_featured);
+    const featured = getFeaturedProductsOrdered(activeProducts, display);
+    if (display.featured_configured) {
+      return featured;
+    }
     const others = activeProducts.filter((p) => !p.is_featured);
     return [...featured, ...others].slice(0, 8);
-  }, [activeProducts]);
+  }, [activeProducts, display]);
 
   const offerProducts = useMemo(() => {
-    return [...activeProducts]
-      .filter((p) => getDiscountPercent(p.price, p.compare_at_price) > 0)
-      .sort(
-        (a, b) =>
-          getDiscountPercent(b.price, b.compare_at_price) -
-          getDiscountPercent(a.price, a.compare_at_price)
-      )
-      .slice(0, 8);
-  }, [activeProducts]);
+    return getOfferProductsOrdered(activeProducts, display).slice(0, 12);
+  }, [activeProducts, display]);
 
   return (
     <div className="space-y-16 sm:space-y-20">

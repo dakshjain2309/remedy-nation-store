@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 const adminNavItems: AdminNavItem[] = [
   { label: 'Overview', href: '/admin', icon: 'overview', exact: true },
   { label: 'Products', href: '/admin/products', icon: 'products' },
+  { label: 'Featured & Offers', href: '/admin/display', icon: 'display' },
   { label: 'Bulk Import', href: '/admin/products/bulk', icon: 'bulk' },
   { label: 'Orders', href: '/admin/orders', icon: 'orders' },
   { label: 'Media Library', href: '/admin/content/media', icon: 'media' },

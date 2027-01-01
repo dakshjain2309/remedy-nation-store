@@ -5,11 +5,17 @@ import { useSearchParams } from 'next/navigation';
 import { formatPrice } from '@/lib/utils';
 import { useCatalog } from '@/lib/store/use-catalog';
 import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
+import {
+  getFeaturedProductsOrdered,
+  getOfferProductsOrdered,
+  type StorefrontDisplayConfig,
+} from '@/lib/storefront-display';
 import type { Category, Product } from '@/types';
 
 interface ProductsClientProps {
   initialProducts: Product[];
   initialCategories: Category[];
+  initialDisplay?: StorefrontDisplayConfig;
   initialCategory?: string | null;
   initialSearch?: string | null;
   initialSort?: string | null;
@@ -20,6 +26,7 @@ interface ProductsClientProps {
 export default function ProductsClient({
   initialProducts,
   initialCategories,
+  initialDisplay,
   initialCategory = null,
   initialSearch = null,
   initialSort = null,
@@ -27,9 +34,10 @@ export default function ProductsClient({
   initialOffers = false,
 }: ProductsClientProps) {
   const searchParams = useSearchParams();
-  const { products, categories, loading, error } = useCatalog({
+  const { products, categories, display, loading, error } = useCatalog({
     products: initialProducts,
     categories: initialCategories,
+    display: initialDisplay,
   });
 
   const categorySlug = searchParams.get('category') ?? initialCategory;
@@ -40,7 +48,11 @@ export default function ProductsClient({
   const featuredOnly = featuredParam !== null ? featuredParam === 'true' : initialFeatured;
   const offersOnly = offersParam !== null ? offersParam === 'true' : initialOffers;
 
-  let filteredProducts = [...products].filter((p) => p.is_active);
+  let filteredProducts = featuredOnly
+    ? getFeaturedProductsOrdered(products, display)
+    : offersOnly
+      ? getOfferProductsOrdered(products, display)
+      : [...products].filter((p) => p.is_active);
 
   if (categorySlug) {
     const category = categories.find((c) => c.slug === categorySlug);
@@ -54,28 +66,19 @@ export default function ProductsClient({
     filteredProducts = filteredProducts.filter((p) => p.name.toLowerCase().includes(search));
   }
 
-  if (featuredOnly) {
-    filteredProducts = filteredProducts.filter((product) => product.is_featured);
-  }
-  if (offersOnly) {
-    filteredProducts = filteredProducts.filter(
-      (product) =>
-        product.compare_at_price !== null &&
-        product.compare_at_price !== undefined &&
-        product.compare_at_price > product.price
-    );
-  }
-
-  switch (sortBy) {
-    case 'price_asc':
-      filteredProducts.sort((a, b) => a.price - b.price);
-      break;
-    case 'price_desc':
-      filteredProducts.sort((a, b) => b.price - a.price);
-      break;
-    case 'name':
-      filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
-      break;
+  if (sortBy === 'price_asc') {
+    filteredProducts.sort((a, b) => a.price - b.price);
+  } else if (sortBy === 'price_desc') {
+    filteredProducts.sort((a, b) => b.price - a.price);
+  } else if (sortBy === 'name') {
+    filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
+  } else if (!featuredOnly && !offersOnly && display.featured_product_ids.length > 0) {
+    const featuredRank = new Map(display.featured_product_ids.map((id, i) => [id, i]));
+    filteredProducts.sort((a, b) => {
+      const rankA = featuredRank.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const rankB = featuredRank.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return rankA - rankB;
+    });
   }
 
   const currentCategory = categories.find((c) => c.slug === categorySlug);

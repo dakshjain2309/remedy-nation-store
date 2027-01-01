@@ -16,7 +16,7 @@ export default async function ProductsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const [params, { products, categories }] = await Promise.all([
+  const [params, { products, categories, display }] = await Promise.all([
     searchParams,
     loadCatalogServer(),
   ]);
@@ -38,6 +38,7 @@ export default async function ProductsPage({
       <ProductsClient
         initialProducts={products}
         initialCategories={categories}
+        initialDisplay={display}
         initialCategory={initialCategory}
         initialSearch={initialSearch}
         initialSort={initialSort}

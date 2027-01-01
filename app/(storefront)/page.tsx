@@ -18,6 +18,12 @@ export const metadata: Metadata = {
 };
 
 export default async function HomePage() {
-  const { products, categories } = await loadCatalogServer();
-  return <HomePageClient initialProducts={products} initialCategories={categories} />;
+  const { products, categories, display } = await loadCatalogServer();
+  return (
+    <HomePageClient
+      initialProducts={products}
+      initialCategories={categories}
+      initialDisplay={display}
+    />
+  );
 }

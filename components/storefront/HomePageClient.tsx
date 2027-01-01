@@ -15,6 +15,7 @@ import {
   type HomepageDocument,
 } from '@/lib/cms/homepage-document';
 import type { Category, Product } from '@/types';
+import type { StorefrontDisplayConfig } from '@/lib/storefront-display';
 
 type PublishedCmsResponse = {
   document?: unknown;
@@ -30,17 +31,20 @@ type CmsMediaResponse = CmsSectionMedia & {
 interface HomePageClientProps {
   initialProducts: Product[];
   initialCategories: Category[];
+  initialDisplay?: StorefrontDisplayConfig;
 }
 
 export default function HomePageClient({
   initialProducts,
   initialCategories,
+  initialDisplay,
 }: HomePageClientProps) {
   const [cmsDocument, setCmsDocument] = useState<HomepageDocument | null>(null);
   const [cmsMedia, setCmsMedia] = useState<Map<string, CmsSectionMedia>>(new Map());
-  const { products, categories, loading, error } = useCatalog({
+  const { products, categories, display, loading, error } = useCatalog({
     products: initialProducts,
     categories: initialCategories,
+    display: initialDisplay,
   });
 
   useEffect(() => {
@@ -57,8 +61,14 @@ export default function HomePageClient({
         if (!result) return;
         const document = parseHomepageDocument(result.document);
         if (!document) return;
+        // Remove legacy dev-project featured_products block from the top CMS area;
+        // Featured & Offers are now managed from /admin/display.
+        const filteredDocument: HomepageDocument = {
+          ...document,
+          sections: document.sections.filter((section) => section.type !== 'featured_products'),
+        };
 
-        const referencedIds = new Set(getVisibleSectionMediaIds(document));
+        const referencedIds = new Set(getVisibleSectionMediaIds(filteredDocument));
         const media = new Map<string, CmsSectionMedia>();
         if (Array.isArray(result.media)) {
           for (const value of result.media) {
@@ -66,7 +76,7 @@ export default function HomePageClient({
             media.set(value.id, { url: value.url, alt_text: value.alt_text });
           }
         }
-        setCmsDocument(document);
+        setCmsDocument(filteredDocument);
         setCmsMedia(media);
       })
       .catch((cause: unknown) => {
@@ -163,7 +173,7 @@ export default function HomePageClient({
           />
         )}
 
-        <HomepageShowcase products={products} categories={categories} />
+        <HomepageShowcase products={products} categories={categories} display={display} />
       </main>
       <Footer />
     </>

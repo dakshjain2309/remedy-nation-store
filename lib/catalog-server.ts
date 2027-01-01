@@ -1,6 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { mockProducts, mockCategories } from '@/lib/mock-data';
 import { getLiveStoreOrigin } from '@/lib/live-store';
+import {
+  EMPTY_STOREFRONT_DISPLAY,
+  STOREFRONT_DISPLAY_SETTINGS_KEY,
+  applyStorefrontDisplayToCategories,
+  parseStorefrontDisplayConfig,
+  type StorefrontDisplayConfig,
+} from '@/lib/storefront-display';
 import type { Product, Category, ProductImage, ProductVariant } from '@/types';
 
 const STRIPS_CATEGORY_ID = 'rn-category-strips';
@@ -41,6 +48,7 @@ export function ensureStripsCategory(products: Product[], categories: Category[]
 export async function loadCatalogServer(): Promise<{
   products: Product[];
   categories: Category[];
+  display: StorefrontDisplayConfig;
 }> {
   const url = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
   const key = String(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '').trim();
@@ -55,20 +63,30 @@ export async function loadCatalogServer(): Promise<{
       const supabase = createClient(url, key, {
         auth: { persistSession: false, autoRefreshToken: false },
       });
-      const [productResult, categoryResult, imageResult, variantResult] = await Promise.all([
-        supabase.from('products').select('*').eq('is_active', true),
-        supabase.from('categories').select('*').eq('is_active', true),
-        supabase.from('product_images').select('*'),
-        supabase.from('product_variants').select('*').eq('is_active', true),
-      ]);
+      const [productResult, categoryResult, imageResult, variantResult, displayResult] =
+        await Promise.all([
+          supabase.from('products').select('*').eq('is_active', true),
+          supabase.from('categories').select('*').eq('is_active', true),
+          supabase.from('product_images').select('*'),
+          supabase.from('product_variants').select('*').eq('is_active', true),
+          supabase
+            .from('store_settings')
+            .select('value')
+            .eq('key', STOREFRONT_DISPLAY_SETTINGS_KEY)
+            .maybeSingle(),
+        ]);
       for (const result of [productResult, categoryResult, imageResult, variantResult]) {
         if (result.error) throw result.error;
       }
-      const categories = (categoryResult.data || []) as Category[];
-      const categoryMap = new Map(categories.map((category) => [category.id, category]));
+      const display = !displayResult.error
+        ? parseStorefrontDisplayConfig(displayResult.data?.value)
+        : EMPTY_STOREFRONT_DISPLAY;
+
+      const rawCategories = (categoryResult.data || []) as Category[];
+      const categoryMap = new Map(rawCategories.map((category) => [category.id, category]));
       const images = (imageResult.data || []) as ProductImage[];
       const variants = (variantResult.data || []) as ProductVariant[];
-      const products = ((productResult.data || []) as Product[]).map((product) => ({
+      const rawProducts = ((productResult.data || []) as Product[]).map((product) => ({
         ...product,
         digital_file_url: null,
         category: product.category_id ? categoryMap.get(product.category_id) : undefined,
@@ -77,7 +95,15 @@ export async function loadCatalogServer(): Promise<{
           .sort((a, b) => a.position - b.position),
         variants: variants.filter((variant) => variant.product_id === product.id),
       }));
-      return ensureStripsCategory(products, categories);
+
+      const normalized = ensureStripsCategory(rawProducts, rawCategories);
+      const orderedCategories = applyStorefrontDisplayToCategories(normalized.categories, display);
+      const orderedCategoryMap = new Map(orderedCategories.map((c) => [c.id, c]));
+      const products = normalized.products.map((p) => ({
+        ...p,
+        category: p.category_id ? orderedCategoryMap.get(p.category_id) ?? p.category : undefined,
+      }));
+      return { products, categories: orderedCategories, display };
     } catch (error) {
       console.warn('Server catalog Supabase query failed, trying fallback:', error);
     }
@@ -93,10 +119,21 @@ export async function loadCatalogServer(): Promise<{
       if (upstream.ok) {
         const payload = await upstream.json();
         if (payload && Array.isArray(payload.products) && Array.isArray(payload.categories)) {
-          return ensureStripsCategory(
+          const display = parseStorefrontDisplayConfig(payload.display);
+          const normalized = ensureStripsCategory(
             payload.products as Product[],
             payload.categories as Category[]
           );
+          const orderedCategories = applyStorefrontDisplayToCategories(normalized.categories, display);
+          const orderedCategoryMap = new Map(orderedCategories.map((c) => [c.id, c]));
+          return {
+            products: normalized.products.map((p) => ({
+              ...p,
+              category: p.category_id ? orderedCategoryMap.get(p.category_id) ?? p.category : undefined,
+            })),
+            categories: orderedCategories,
+            display,
+          };
         }
       }
     } catch (error) {
@@ -104,5 +141,10 @@ export async function loadCatalogServer(): Promise<{
     }
   }
 
-  return ensureStripsCategory(mockProducts, mockCategories);
+  const fallback = ensureStripsCategory(mockProducts, mockCategories);
+  return {
+    products: fallback.products,
+    categories: fallback.categories,
+    display: EMPTY_STOREFRONT_DISPLAY,
+  };
 }
