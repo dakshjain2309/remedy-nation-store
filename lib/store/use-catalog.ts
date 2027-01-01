@@ -7,10 +7,18 @@ import {
   useLocalCatalogOverridesStore,
 } from '@/lib/store/local-catalog-overrides';
 
-export function useCatalog() {
-  const [baseProducts, setBaseProducts] = useState<Product[]>([]);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+export interface CatalogInitialData {
+  products: Product[];
+  categories: Category[];
+}
+
+export function useCatalog(initialData?: CatalogInitialData) {
+  const hasInitialData = Boolean(
+    initialData && (initialData.products.length > 0 || initialData.categories.length > 0)
+  );
+  const [baseProducts, setBaseProducts] = useState<Product[]>(initialData?.products ?? []);
+  const [categories, setCategories] = useState<Category[]>(initialData?.categories ?? []);
+  const [loading, setLoading] = useState(!hasInitialData);
   const [error, setError] = useState<string | null>(null);
   const [mounted, setMounted] = useState(false);
 
@@ -30,17 +38,20 @@ export function useCatalog() {
         return response.json();
       })
       .then((data) => {
-        setBaseProducts(data.products || []);
-        setCategories(data.categories || []);
+        if (Array.isArray(data.products)) setBaseProducts(data.products);
+        if (Array.isArray(data.categories)) setCategories(data.categories);
+        setError(null);
       })
       .catch((err) => {
-        if (err.name !== 'AbortError') setError('Products could not be loaded. Please try again later.');
+        if (err.name !== 'AbortError' && !hasInitialData) {
+          setError('Products could not be loaded. Please try again later.');
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, []);
+  }, [hasInitialData]);
 
   const products = useMemo(() => {
     if (!mounted) return baseProducts;

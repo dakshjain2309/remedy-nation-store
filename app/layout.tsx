@@ -60,13 +60,9 @@ export const metadata: Metadata = {
     'Vastu tape',
     'Vastu springs',
   ],
-  alternates: {
-    canonical: '/',
-  },
   openGraph: {
     type: 'website',
     locale: 'en_IN',
-    url: siteUrl,
     siteName: SITE_NAME,
     title: DEFAULT_TITLE,
     description: DEFAULT_DESCRIPTION,
