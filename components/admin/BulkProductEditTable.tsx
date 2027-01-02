@@ -16,12 +16,14 @@ import ProductVariantsModal, {
   type AdminVariantRow,
 } from '@/components/admin/ProductVariantsModal';
 import ProductImagesModal from '@/components/admin/ProductImagesModal';
+import ProductDescriptionModal from '@/components/admin/ProductDescriptionModal';
 
 export interface AdminProductRow {
   id: string;
   name: string;
   slug: string;
   sku: string | null;
+  description?: string | null;
   price: number;
   compare_at_price: number | null;
   stock_quantity: number;
@@ -77,8 +79,12 @@ export default function BulkProductEditTable({
   const [imagesMap, setImagesMap] = useState<Record<string, AdminProductImageRow[]>>(() =>
     Object.fromEntries(products.map((p) => [p.id, p.images ?? []]))
   );
+  const [descriptionsMap, setDescriptionsMap] = useState<Record<string, string | null>>(() =>
+    Object.fromEntries(products.map((p) => [p.id, p.description ?? null]))
+  );
   const [activeVariantProduct, setActiveVariantProduct] = useState<AdminProductRow | null>(null);
   const [activeImagesProduct, setActiveImagesProduct] = useState<AdminProductRow | null>(null);
+  const [activeDescriptionProduct, setActiveDescriptionProduct] = useState<AdminProductRow | null>(null);
 
   const [feedback, setFeedback] = useState<{ msg: string; tone: 'success' | 'error' | 'warn' } | null>(null);
   const [pending, startTransition] = useTransition();
@@ -366,7 +372,7 @@ export default function BulkProductEditTable({
                 <th className="px-3 py-3 w-24 text-right">MRP (₹)</th>
                 <th className="px-3 py-3 w-20 text-right">Stock</th>
                 <th className="px-3 py-3 w-28">Status</th>
-                <th className="px-4 py-3 text-right w-64">Actions</th>
+                <th className="px-4 py-3 text-right w-80">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#e5e5e0] text-[13px] dark:divide-[#2a2f2c]">
@@ -389,6 +395,7 @@ export default function BulkProductEditTable({
                   const variantCount = (variantsMap[product.id] ?? []).length;
                   const productImages = imagesMap[product.id] ?? [];
                   const mainImage = productImages[0]?.url || null;
+                  const hasDescription = Boolean((descriptionsMap[product.id] ?? '').trim());
 
                   return (
                     <tr
@@ -464,6 +471,9 @@ export default function BulkProductEditTable({
                                   <span className="font-mono-num text-[#1c4532]">
                                     {variantCount} {variantCount === 1 ? 'variant' : 'variants'}
                                   </span>
+                                )}
+                                {!hasDescription && (
+                                  <span className="text-[#b45309]">No description</span>
                                 )}
                               </div>
                             </div>
@@ -667,6 +677,17 @@ export default function BulkProductEditTable({
                               )}
                               <button
                                 type="button"
+                                onClick={() => setActiveDescriptionProduct(product)}
+                                className={`cursor-pointer whitespace-nowrap rounded-md border px-2.5 py-1 text-[12px] font-medium ${
+                                  hasDescription
+                                    ? 'border-[#e5e5e0] bg-white text-[#464b44] hover:bg-[#f2ede3]'
+                                    : 'border-[#b45309]/40 bg-[#fffbeb] text-[#92400e] hover:bg-[#fef3c7]'
+                                }`}
+                              >
+                                {hasDescription ? 'Description' : 'Add desc'}
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setActiveImagesProduct(product)}
                                 className="cursor-pointer whitespace-nowrap rounded-md border border-[#e5e5e0] bg-white px-2.5 py-1 text-[12px] font-medium text-[#464b44] hover:bg-[#f2ede3]"
                               >
@@ -721,6 +742,23 @@ export default function BulkProductEditTable({
               ...prev,
               [activeImagesProduct.id]: nextImages,
             }));
+          }}
+        />
+      )}
+
+      {/* Product Description Editor Modal */}
+      {activeDescriptionProduct && (
+        <ProductDescriptionModal
+          productId={activeDescriptionProduct.id}
+          productName={activeDescriptionProduct.name}
+          initialDescription={descriptionsMap[activeDescriptionProduct.id] ?? null}
+          onClose={() => setActiveDescriptionProduct(null)}
+          onSaved={(nextDescription) => {
+            setDescriptionsMap((prev) => ({
+              ...prev,
+              [activeDescriptionProduct.id]: nextDescription,
+            }));
+            router.refresh();
           }}
         />
       )}

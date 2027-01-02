@@ -120,6 +120,28 @@ export function getFeaturedProductsOrdered(
   return active.filter((p) => p.is_featured);
 }
 
+/**
+ * Returns only manually curated featured products.
+ * When storefront_display has not been saved yet, legacy catalogs where every
+ * active product still defaults to is_featured=true return [] until an admin
+ * selects a subset.
+ */
+export function getManualFeaturedProducts(
+  products: Product[],
+  display: StorefrontDisplayConfig
+): Product[] {
+  const active = products.filter((p) => p.is_active);
+  if (active.length === 0) return [];
+  if (display.featured_configured) {
+    return getFeaturedProductsOrdered(active, display);
+  }
+  const flagged = active.filter((p) => p.is_featured);
+  if (flagged.length === 0 || flagged.length === active.length) {
+    return [];
+  }
+  return flagged;
+}
+
 export function getOfferProductsOrdered(
   products: Product[],
   display: StorefrontDisplayConfig

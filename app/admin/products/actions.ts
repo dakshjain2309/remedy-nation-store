@@ -1,7 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { createClient as createServiceClient } from '@supabase/supabase-js';
 import { requireStoreAdmin } from '@/lib/admin/authorization';
+import {
+  STOREFRONT_DISPLAY_SETTINGS_KEY,
+  parseStorefrontDisplayConfig,
+} from '@/lib/storefront-display';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HSN_PATTERN = /^\d{2,10}$/;
@@ -81,11 +86,75 @@ export type ProductImageResult = {
   error?: string;
 };
 
+export type ProductDescriptionResult = {
+  ok: boolean;
+  product?: {
+    id: string;
+    description: string | null;
+  };
+  error?: string;
+};
+
+const MAX_DESCRIPTION_LENGTH = 10000;
+
 function revalidateCatalog() {
   revalidatePath('/admin/products');
+  revalidatePath('/admin/display');
   revalidatePath('/products');
+  revalidatePath('/api/catalog');
   revalidatePath('/');
   revalidatePath('/product/[slug]', 'page');
+}
+
+async function syncFeaturedDisplayFromProductFlags(
+  fallbackClient: Awaited<ReturnType<typeof requireStoreAdmin>>,
+  changes: Array<{ id: string; is_featured: boolean }>
+) {
+  if (changes.length === 0) return;
+  try {
+    const serviceUrl = String(process.env.NEXT_PUBLIC_SUPABASE_URL || '').trim();
+    const serviceKey = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+    const db =
+      serviceUrl.startsWith('https://') && serviceKey && !/placeholder/i.test(serviceKey)
+        ? createServiceClient(serviceUrl, serviceKey, {
+            auth: { persistSession: false, autoRefreshToken: false },
+          })
+        : fallbackClient;
+
+    const { data, error } = await db
+      .from('store_settings')
+      .select('value')
+      .eq('key', STOREFRONT_DISPLAY_SETTINGS_KEY)
+      .maybeSingle();
+    if (error || !data?.value) return;
+
+    const current = parseStorefrontDisplayConfig(data.value);
+    if (!current.featured_configured) return;
+
+    const changeMap = new Map(changes.map((c) => [c.id, c.is_featured]));
+    const nextIds = current.featured_product_ids.filter((id) => changeMap.get(id) !== false);
+    const existingSet = new Set(nextIds);
+    for (const c of changes) {
+      if (c.is_featured && !existingSet.has(c.id)) {
+        nextIds.push(c.id);
+        existingSet.add(c.id);
+      }
+    }
+
+    await db.from('store_settings').upsert(
+      {
+        key: STOREFRONT_DISPLAY_SETTINGS_KEY,
+        value: {
+          ...current,
+          featured_product_ids: nextIds,
+          featured_configured: true,
+        },
+      },
+      { onConflict: 'key' }
+    );
+  } catch {
+    // Non-fatal: products.is_featured was already saved.
+  }
 }
 
 function validateInlineRow(row: InlineProductUpdateInput): string | null {
@@ -188,6 +257,11 @@ export async function saveProductBatchEdits(
             : `Core fields saved, but HSN / tax rate sync reported: ${metaError.message}`;
       }
     }
+
+    await syncFeaturedDisplayFromProductFlags(
+      supabase,
+      rows.map((row) => ({ id: row.id, is_featured: Boolean(row.is_featured) }))
+    );
 
     revalidateCatalog();
     return {
@@ -372,6 +446,13 @@ export async function bulkUpdateProducts(
         ...(hasTaxChange ? { gst_rate: Number(input.taxRate) } : {}),
       }));
       await supabase.from('erp_product_inventory').upsert(erpRows, { onConflict: 'product_id' });
+    }
+
+    if (hasFeaturedChange) {
+      await syncFeaturedDisplayFromProductFlags(
+        supabase,
+        productIds.map((id) => ({ id, is_featured: input.featured === 'yes' }))
+      );
     }
 
     revalidateCatalog();
@@ -654,3 +735,55 @@ export async function deleteProductImage(input: {
   }
 }
 
+export async function updateProductDescription(input: {
+  id: string;
+  description: string | null;
+}): Promise<ProductDescriptionResult> {
+  if (!input || typeof input.id !== 'string' || !UUID_PATTERN.test(input.id)) {
+    return { ok: false, error: 'Invalid product ID.' };
+  }
+  if (input.description !== null && typeof input.description !== 'string') {
+    return { ok: false, error: 'Description must be plain text.' };
+  }
+
+  const trimmed = typeof input.description === 'string' ? input.description.trim() : '';
+  if (trimmed.length > MAX_DESCRIPTION_LENGTH) {
+    return {
+      ok: false,
+      error: `Description must be ${MAX_DESCRIPTION_LENGTH.toLocaleString('en-IN')} characters or fewer.`,
+    };
+  }
+
+  const normalizedDescription = trimmed.length > 0 ? trimmed : null;
+
+  try {
+    const supabase = await requireStoreAdmin();
+    const { data, error } = await supabase
+      .from('products')
+      .update({ description: normalizedDescription })
+      .eq('id', input.id)
+      .select('id, description')
+      .single();
+
+    if (error || !data) {
+      return {
+        ok: false,
+        error: error?.message || 'Unable to update product description.',
+      };
+    }
+
+    revalidateCatalog();
+    return {
+      ok: true,
+      product: {
+        id: data.id,
+        description: data.description ?? null,
+      },
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : 'Administrator authorization failed.',
+    };
+  }
+}

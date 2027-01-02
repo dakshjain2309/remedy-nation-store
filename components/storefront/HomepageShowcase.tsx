@@ -7,7 +7,7 @@ import AddToCartMinimal from '@/components/storefront/AddToCartMinimal';
 import { formatPrice } from '@/lib/utils';
 import {
   EMPTY_STOREFRONT_DISPLAY,
-  getFeaturedProductsOrdered,
+  getManualFeaturedProducts,
   getOfferProductsOrdered,
   type StorefrontDisplayConfig,
 } from '@/lib/storefront-display';
@@ -321,14 +321,20 @@ export default function HomepageShowcase({
     });
   }, [activeCategories, activeProducts]);
 
-  const bestSellers = useMemo(() => {
-    const featured = getFeaturedProductsOrdered(activeProducts, display);
-    if (display.featured_configured) {
-      return featured;
-    }
-    const others = activeProducts.filter((p) => !p.is_featured);
-    return [...featured, ...others].slice(0, 8);
+  const featuredProducts = useMemo(() => {
+    return getManualFeaturedProducts(activeProducts, display);
   }, [activeProducts, display]);
+
+  const popularProducts = useMemo(() => {
+    if (featuredProducts.length > 0) {
+      const featuredSet = new Set(featuredProducts.map((p) => p.id));
+      const nonFeatured = activeProducts.filter((p) => !featuredSet.has(p.id));
+      if (nonFeatured.length >= 4) {
+        return nonFeatured.slice(0, 8);
+      }
+    }
+    return activeProducts.slice(0, 8);
+  }, [activeProducts, featuredProducts]);
 
   const offerProducts = useMemo(() => {
     return getOfferProductsOrdered(activeProducts, display).slice(0, 12);
@@ -409,16 +415,18 @@ export default function HomepageShowcase({
         </section>
       )}
 
-      {/* 4. Best Sellers & Featured Deals */}
+      {/* 4. Featured Products (manually selected from Admin), Offers & Popular Products */}
       {activeProducts.length > 0 ? (
         <div className="space-y-16">
-          <ProductRow
-            eyebrow="Customer Favorites"
-            title="Best Sellers & Featured"
-            viewAllHref="/products"
-            viewAllLabel="Shop all products"
-            products={bestSellers}
-          />
+          {featuredProducts.length > 0 && (
+            <ProductRow
+              eyebrow="Handpicked Remedies"
+              title="Featured Products"
+              viewAllHref="/products?featured=true"
+              viewAllLabel="View all featured"
+              products={featuredProducts}
+            />
+          )}
           {offerProducts.length > 0 && (
             <ProductRow
               eyebrow="Special Pricing"
@@ -428,6 +436,13 @@ export default function HomepageShowcase({
               products={offerProducts}
             />
           )}
+          <ProductRow
+            eyebrow="Explore Catalog"
+            title="Popular Products"
+            viewAllHref="/products"
+            viewAllLabel="Shop all products"
+            products={popularProducts}
+          />
         </div>
       ) : (
         <section className="mx-auto w-full max-w-6xl px-4">

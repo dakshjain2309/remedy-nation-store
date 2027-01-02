@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { formatPrice } from '@/lib/utils';
 import {
@@ -70,9 +71,13 @@ export default function StorefrontDisplayManager({
   categories,
   initialDisplay,
 }: StorefrontDisplayManagerProps) {
+  const router = useRouter();
   const [activeTab, setActiveTab] = useState<TabKey>('featured');
   const [isPending, startTransition] = useTransition();
-  const [notice, setNotice] = useState<{ kind: 'success' | 'error'; text: string } | null>(null);
+  const [notice, setNotice] = useState<{
+    kind: 'success' | 'warning' | 'error';
+    text: string;
+  } | null>(null);
 
   // Featured state
   const [featuredIds, setFeaturedIds] = useState<string[]>(() => {
@@ -159,12 +164,28 @@ export default function StorefrontDisplayManager({
     });
   }, [products, offerIds, offerSearch]);
 
+  const activeCatalogCount = useMemo(
+    () => products.filter((p) => p.is_active).length,
+    [products]
+  );
+
+  const isLegacyAllFeatured =
+    !initialDisplay.featured_configured &&
+    activeCatalogCount > 12 &&
+    featuredIds.length === activeCatalogCount;
+
   const handleSaveFeatured = () => {
     setNotice(null);
     startTransition(async () => {
       const result = await saveFeaturedProducts(featuredIds);
       if (result.ok) {
-        setNotice({ kind: 'success', text: result.message || 'Featured products saved.' });
+        setNotice({
+          kind: result.warning ? 'warning' : 'success',
+          text: result.warning
+            ? `${result.message || 'Featured products saved.'} ${result.warning}`
+            : result.message || 'Featured products saved.',
+        });
+        router.refresh();
       } else {
         setNotice({ kind: 'error', text: result.error || 'Could not save featured products.' });
       }
@@ -198,6 +219,7 @@ export default function StorefrontDisplayManager({
       });
       if (result.ok) {
         setNotice({ kind: 'success', text: result.message || 'Offer settings saved.' });
+        router.refresh();
       } else {
         setNotice({ kind: 'error', text: result.error || 'Could not save offer settings.' });
       }
@@ -262,6 +284,7 @@ export default function StorefrontDisplayManager({
       });
       if (result.ok) {
         setNotice({ kind: 'success', text: result.message || 'Category settings saved.' });
+        router.refresh();
       } else {
         setNotice({ kind: 'error', text: result.error || 'Could not save category settings.' });
       }
@@ -310,7 +333,9 @@ export default function StorefrontDisplayManager({
           className={`rounded-xl border px-4 py-3 text-[13px] font-medium ${
             notice.kind === 'error'
               ? 'border-[#fecaca] bg-[#fef2f2] text-[#991b1b] dark:border-[#7f1d1d] dark:bg-[#2b1414] dark:text-[#fca5a5]'
-              : 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534] dark:border-[#14532d] dark:bg-[#0f2618] dark:text-[#86efac]'
+              : notice.kind === 'warning'
+                ? 'border-[#fde68a] bg-[#fffbeb] text-[#92400e] dark:border-[#78350f] dark:bg-[#291d0e] dark:text-[#fcd34d]'
+                : 'border-[#bbf7d0] bg-[#f0fdf4] text-[#166534] dark:border-[#14532d] dark:bg-[#0f2618] dark:text-[#86efac]'
           }`}
         >
           {notice.text}
@@ -326,7 +351,11 @@ export default function StorefrontDisplayManager({
                 Featured Products
               </h2>
               <p className="mt-1 text-[13px] text-[#5c615a] dark:text-[#9aa097]">
-                These products appear in <strong>Best Sellers &amp; Featured</strong> on the homepage and on{' '}
+                These products appear in the <strong>Featured Products</strong> section on the{' '}
+                <Link href="/" className="underline hover:text-[#1c4532]">
+                  homepage
+                </Link>{' '}
+                and on{' '}
                 <Link href="/products?featured=true" className="underline hover:text-[#1c4532]">
                   /products?featured=true
                 </Link>{' '}
@@ -342,6 +371,21 @@ export default function StorefrontDisplayManager({
               {isPending ? 'Saving...' : 'Save Featured'}
             </button>
           </div>
+
+          {isLegacyAllFeatured && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-4 py-3 text-[13px] text-[#92400e] dark:border-[#78350f] dark:bg-[#291d0e] dark:text-[#fcd34d]">
+              <span>
+                All <strong>{activeCatalogCount}</strong> active products are currently marked as featured by default, so the homepage Featured Products section is paused until you pick specific items.
+              </span>
+              <button
+                type="button"
+                onClick={() => setFeaturedIds([])}
+                className="shrink-0 cursor-pointer rounded-md border border-[#b45309]/40 bg-white px-3 py-1.5 text-[12px] font-semibold text-[#92400e] hover:bg-[#fef3c7] dark:bg-[#1f160b] dark:text-[#fcd34d]"
+              >
+                Clear all &amp; pick manually
+              </button>
+            </div>
+          )}
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Selected Featured */}

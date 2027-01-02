@@ -13,6 +13,7 @@ type RawProduct = {
   name: string;
   slug: string;
   sku: string | null;
+  description: string | null;
   price: number;
   compare_at_price: number | null;
   stock_quantity: number;
@@ -67,7 +68,7 @@ export default async function AdminProductsPage() {
   const [productsResult, categoriesResult, erpMetaResult, variantsResult, imagesResult] = await Promise.all([
     supabase
       .from('products')
-      .select('id, name, slug, sku, price, compare_at_price, stock_quantity, is_active, is_featured, category_id')
+      .select('id, name, slug, sku, description, price, compare_at_price, stock_quantity, is_active, is_featured, category_id')
       .order('created_at', { ascending: false }),
     supabase.from('categories').select('id, name').order('name', { ascending: true }),
     supabase.from('erp_product_inventory').select('product_id, hsn_code, gst_rate'),

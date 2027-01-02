@@ -17,6 +17,7 @@ const UUID_PATTERN =
 export type DisplayActionResult = {
   ok: boolean;
   message?: string;
+  warning?: string;
   error?: string;
   display?: StorefrontDisplayConfig;
 };
@@ -81,6 +82,7 @@ async function writeDisplay(
 function revalidateStorefront() {
   revalidatePath('/');
   revalidatePath('/products');
+  revalidatePath('/api/catalog');
   revalidatePath('/admin/display');
   revalidatePath('/admin/products');
 }
@@ -116,10 +118,18 @@ export async function saveFeaturedProducts(
       featured_configured: true,
     };
 
-    await writeDisplay(db, nextConfig);
+    // Keep products.is_featured in sync first so changes apply immediately even
+    // if store_settings RLS migration has not been run yet.
+    const { data: allProducts, error: fetchProductsError } = await db
+      .from('products')
+      .select('id, is_featured');
+    if (fetchProductsError) {
+      return {
+        ok: false,
+        error: `Unable to load products to update featured flags: ${fetchProductsError.message}`,
+      };
+    }
 
-    // Keep products.is_featured in sync with the curated list so Admin Products matches.
-    const { data: allProducts } = await db.from('products').select('id, is_featured');
     if (Array.isArray(allProducts)) {
       const desiredSet = new Set(cleanIds);
       const toEnable: string[] = [];
@@ -130,11 +140,38 @@ export async function saveFeaturedProducts(
         if (!shouldFeature && row.is_featured) toDisable.push(row.id);
       }
       if (toEnable.length > 0) {
-        await db.from('products').update({ is_featured: true }).in('id', toEnable);
+        const { error: enableError } = await db
+          .from('products')
+          .update({ is_featured: true })
+          .in('id', toEnable);
+        if (enableError) {
+          return {
+            ok: false,
+            error: `Unable to mark products as featured: ${enableError.message}`,
+          };
+        }
       }
       if (toDisable.length > 0) {
-        await db.from('products').update({ is_featured: false }).in('id', toDisable);
+        const { error: disableError } = await db
+          .from('products')
+          .update({ is_featured: false })
+          .in('id', toDisable);
+        if (disableError) {
+          return {
+            ok: false,
+            error: `Unable to unmark old featured products: ${disableError.message}`,
+          };
+        }
       }
+    }
+
+    let warning: string | undefined;
+    try {
+      await writeDisplay(db, nextConfig);
+    } catch (settingsError) {
+      const detail =
+        settingsError instanceof Error ? settingsError.message : 'store_settings write blocked.';
+      warning = `Featured selection is saved and live on your storefront, but custom ordering could not be saved (${detail}).`;
     }
 
     revalidateStorefront();
@@ -143,7 +180,8 @@ export async function saveFeaturedProducts(
       message:
         cleanIds.length === 0
           ? 'Featured products cleared.'
-          : `Saved ${cleanIds.length} featured product${cleanIds.length === 1 ? '' : 's'} in your chosen order.`,
+          : `Saved ${cleanIds.length} featured product${cleanIds.length === 1 ? '' : 's'}${warning ? '' : ' in your chosen order'}.`,
+      ...(warning ? { warning } : {}),
       display: nextConfig,
     };
   } catch (error) {
