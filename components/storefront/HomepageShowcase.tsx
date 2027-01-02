@@ -329,9 +329,10 @@ export default function HomepageShowcase({
     if (featuredProducts.length > 0) {
       const featuredSet = new Set(featuredProducts.map((p) => p.id));
       const nonFeatured = activeProducts.filter((p) => !featuredSet.has(p.id));
-      if (nonFeatured.length >= 4) {
-        return nonFeatured.slice(0, 8);
+      if (nonFeatured.length === 0) {
+        return [];
       }
+      return nonFeatured.slice(0, 8);
     }
     return activeProducts.slice(0, 8);
   }, [activeProducts, featuredProducts]);
@@ -436,13 +437,15 @@ export default function HomepageShowcase({
               products={offerProducts}
             />
           )}
-          <ProductRow
-            eyebrow="Explore Catalog"
-            title="Popular Products"
-            viewAllHref="/products"
-            viewAllLabel="Shop all products"
-            products={popularProducts}
-          />
+          {popularProducts.length > 0 && (
+            <ProductRow
+              eyebrow="Explore Catalog"
+              title="Popular Products"
+              viewAllHref="/products"
+              viewAllLabel="Shop all products"
+              products={popularProducts}
+            />
+          )}
         </div>
       ) : (
         <section className="mx-auto w-full max-w-6xl px-4">

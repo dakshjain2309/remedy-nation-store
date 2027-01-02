@@ -78,6 +78,9 @@ export async function loadCatalogServer(): Promise<{
       for (const result of [productResult, categoryResult, imageResult, variantResult]) {
         if (result.error) throw result.error;
       }
+      if (displayResult.error) {
+        console.warn('Server catalog store_settings read failed:', displayResult.error.message);
+      }
       const display = !displayResult.error
         ? parseStorefrontDisplayConfig(displayResult.data?.value)
         : EMPTY_STOREFRONT_DISPLAY;

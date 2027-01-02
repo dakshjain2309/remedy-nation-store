@@ -161,6 +161,7 @@ export default async function AdminDisplayPage() {
           products={products}
           categories={categories}
           initialDisplay={display}
+          settingsError={displayResult.error?.message ?? null}
         />
       )}
     </main>

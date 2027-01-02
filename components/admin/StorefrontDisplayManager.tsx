@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useMemo, useRef, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -42,6 +42,7 @@ interface StorefrontDisplayManagerProps {
   products: DisplayAdminProduct[];
   categories: DisplayAdminCategory[];
   initialDisplay: StorefrontDisplayConfig;
+  settingsError?: string | null;
 }
 
 type TabKey = 'featured' | 'offers' | 'categories';
@@ -70,14 +71,23 @@ export default function StorefrontDisplayManager({
   products,
   categories,
   initialDisplay,
+  settingsError = null,
 }: StorefrontDisplayManagerProps) {
   const router = useRouter();
+  const noticeRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('featured');
   const [isPending, startTransition] = useTransition();
   const [notice, setNotice] = useState<{
     kind: 'success' | 'warning' | 'error';
     text: string;
-  } | null>(null);
+  } | null>(
+    settingsError
+      ? {
+          kind: 'error',
+          text: `Could not read saved display settings: ${settingsError}`,
+        }
+      : null
+  );
 
   // Featured state
   const [featuredIds, setFeaturedIds] = useState<string[]>(() => {
@@ -88,6 +98,16 @@ export default function StorefrontDisplayManager({
     }
     return products.filter((p) => p.is_featured && p.is_active).map((p) => p.id);
   });
+  const [savedFeaturedIds, setSavedFeaturedIds] = useState<string[]>(() =>
+    initialDisplay.featured_configured
+      ? initialDisplay.featured_product_ids.filter((id) =>
+          products.some((p) => p.id === id)
+        )
+      : []
+  );
+  const [featuredConfigured, setFeaturedConfigured] = useState<boolean>(
+    initialDisplay.featured_configured
+  );
   const [featuredSearch, setFeaturedSearch] = useState('');
 
   // Offers state
@@ -170,16 +190,32 @@ export default function StorefrontDisplayManager({
   );
 
   const isLegacyAllFeatured =
-    !initialDisplay.featured_configured &&
+    !featuredConfigured &&
     activeCatalogCount > 12 &&
     featuredIds.length === activeCatalogCount;
+
+  const hasUnsavedFeaturedChanges =
+    !featuredConfigured ||
+    featuredIds.length !== savedFeaturedIds.length ||
+    featuredIds.some((id, index) => id !== savedFeaturedIds[index]);
+
+  const showNotice = (next: { kind: 'success' | 'warning' | 'error'; text: string }) => {
+    setNotice(next);
+    requestAnimationFrame(() => {
+      noticeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
 
   const handleSaveFeatured = () => {
     setNotice(null);
     startTransition(async () => {
       const result = await saveFeaturedProducts(featuredIds);
       if (result.ok) {
-        setNotice({
+        if (!result.warning && result.display) {
+          setSavedFeaturedIds(result.display.featured_product_ids);
+          setFeaturedConfigured(result.display.featured_configured);
+        }
+        showNotice({
           kind: result.warning ? 'warning' : 'success',
           text: result.warning
             ? `${result.message || 'Featured products saved.'} ${result.warning}`
@@ -187,7 +223,10 @@ export default function StorefrontDisplayManager({
         });
         router.refresh();
       } else {
-        setNotice({ kind: 'error', text: result.error || 'Could not save featured products.' });
+        showNotice({
+          kind: 'error',
+          text: result.error || 'Could not save featured products.',
+        });
       }
     });
   };
@@ -329,6 +368,7 @@ export default function StorefrontDisplayManager({
       {/* Inline Feedback Banner */}
       {notice && (
         <div
+          ref={noticeRef}
           role={notice.kind === 'error' ? 'alert' : 'status'}
           className={`rounded-xl border px-4 py-3 text-[13px] font-medium ${
             notice.kind === 'error'
@@ -359,7 +399,16 @@ export default function StorefrontDisplayManager({
                 <Link href="/products?featured=true" className="underline hover:text-[#1c4532]">
                   /products?featured=true
                 </Link>{' '}
-                in this exact order.
+                in this exact sequence.
+                {hasUnsavedFeaturedChanges ? (
+                  <span className="ml-2 font-semibold text-[#b45309] dark:text-[#fcd34d]">
+                    · Unsaved sequence changes
+                  </span>
+                ) : (
+                  <span className="ml-2 font-medium text-[#166534] dark:text-[#86efac]">
+                    · Sequence saved
+                  </span>
+                )}
               </p>
             </div>
             <button

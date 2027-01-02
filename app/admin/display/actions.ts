@@ -67,15 +67,21 @@ async function writeDisplay(
   db: ReturnType<typeof getSettingsDb>,
   nextConfig: StorefrontDisplayConfig
 ) {
-  const { error } = await db.from('store_settings').upsert(
-    {
-      key: STOREFRONT_DISPLAY_SETTINGS_KEY,
-      value: nextConfig,
-    },
-    { onConflict: 'key' }
-  );
-  if (error) {
-    throw new Error(`Unable to save storefront display settings: ${error.message}`);
+  const { data, error } = await db
+    .from('store_settings')
+    .upsert(
+      {
+        key: STOREFRONT_DISPLAY_SETTINGS_KEY,
+        value: nextConfig,
+      },
+      { onConflict: 'key' }
+    )
+    .select('key')
+    .single();
+  if (error || !data) {
+    throw new Error(
+      `Unable to save storefront display settings: ${error?.message || 'permission denied or no row updated'}`
+    );
   }
 }
 
@@ -130,6 +136,7 @@ export async function saveFeaturedProducts(
       };
     }
 
+    let changedFlags = false;
     if (Array.isArray(allProducts)) {
       const desiredSet = new Set(cleanIds);
       const toEnable: string[] = [];
@@ -139,6 +146,7 @@ export async function saveFeaturedProducts(
         if (shouldFeature && !row.is_featured) toEnable.push(row.id);
         if (!shouldFeature && row.is_featured) toDisable.push(row.id);
       }
+      changedFlags = toEnable.length > 0 || toDisable.length > 0;
       if (toEnable.length > 0) {
         const { error: enableError } = await db
           .from('products')
@@ -171,7 +179,15 @@ export async function saveFeaturedProducts(
     } catch (settingsError) {
       const detail =
         settingsError instanceof Error ? settingsError.message : 'store_settings write blocked.';
-      warning = `Featured selection is saved and live on your storefront, but custom ordering could not be saved (${detail}).`;
+      const sqlHint =
+        'Run supabase/migrations/20261230100000_fix_store_settings_rls.sql in your Supabase SQL Editor to enable saving custom product sequence.';
+      if (!changedFlags) {
+        return {
+          ok: false,
+          error: `Product sequence could NOT be saved (${detail}). ${sqlHint}`,
+        };
+      }
+      warning = `Featured selection is updated, but the exact sequence could not be saved (${detail}). ${sqlHint}`;
     }
 
     revalidateStorefront();
@@ -180,7 +196,7 @@ export async function saveFeaturedProducts(
       message:
         cleanIds.length === 0
           ? 'Featured products cleared.'
-          : `Saved ${cleanIds.length} featured product${cleanIds.length === 1 ? '' : 's'}${warning ? '' : ' in your chosen order'}.`,
+          : `Saved ${cleanIds.length} featured product${cleanIds.length === 1 ? '' : 's'}${warning ? '' : ' in your exact sequence'}.`,
       ...(warning ? { warning } : {}),
       display: nextConfig,
     };
